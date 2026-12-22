@@ -65,6 +65,7 @@ for _n, _m in (("tides", tides), ("winter", winter), ("tropical", tropical)):
 sys.modules["goes_local"] = local
 skywarn = _load("skywarn")
 sys.modules["goes_skywarn"] = skywarn
+stormpage = _load("stormpage")
 HOME = Path.home()
 GOES_DIR = HOME / "goes"
 DATA_DIR = GOES_DIR / "data"
@@ -998,7 +999,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/alerts/active":
                 offs = [o for o in q.get("office", [""])[0].split(",") if o.strip()]
                 return self.send_json({"alerts": products.active_alerts(offs or None),
-                                       "local": products.active_alerts(zones=[local.HOME["zone"], local.HOME["marine"]])})
+                                       "local": [{**e, "ends": e["end"], "office": local.HOME["office"]} for e in stormpage.local_events()]})   # zone by zone: a bulletin covers several
+            if u.path == "/api/storm":
+                return self.send_json(stormpage.page(watch.feed_age))
             if u.path == "/api/skywarn":
                 return self.send_json(skywarn.summary())
             if u.path == "/api/notify":

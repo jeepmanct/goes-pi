@@ -70,7 +70,7 @@ def classify(ft, levels):
     return "statement" if ft >= WATCH_FT else None
 
 
-def surge_and_highs(pred, obs, hilo, now=None):
+def surge_and_highs(pred, obs, hilo, now=None, hours=36):
     """Current surge (measured minus predicted) and each upcoming high tide with an estimated peak.
     The estimate adds the current surge, fading by 15% per 12 h; it is a rough guide, not a model."""
     now = now or time.time()
@@ -81,7 +81,7 @@ def surge_and_highs(pred, obs, hilo, now=None):
     lv = flood_levels()
     out = []
     for h in hilo:
-        if h["type"] != "H" or h["t"] < now - 1800 or h["t"] > now + 36 * 3600:
+        if h["type"] != "H" or h["t"] < now - 1800 or h["t"] > now + hours * 3600:
             continue
         est = h["v"] + (surge or 0) * 0.85 ** max(0, (h["t"] - now) / 43200)
         out.append({"t": h["t"], "predicted": h["v"], "estimated": round(est, 2), "category": classify(est, lv)})
@@ -91,7 +91,7 @@ def surge_and_highs(pred, obs, hilo, now=None):
 def fetch():
     now = dt.datetime.now(dt.timezone.utc)
     day = lambda d: d.strftime("%Y%m%d %H:%M")
-    start, end = now - dt.timedelta(hours=24), now + dt.timedelta(hours=48)
+    start, end = now - dt.timedelta(hours=24), now + dt.timedelta(hours=78)      # the storm page shows 72 h
     pred = _get("predictions", begin_date=day(start), end_date=day(end), interval="6")["predictions"]
     hilo = _get("predictions", begin_date=day(now - dt.timedelta(hours=6)), end_date=day(end), interval="hilo")["predictions"]
     try:

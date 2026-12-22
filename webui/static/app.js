@@ -13,6 +13,7 @@ const ICON = {
   insights: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   charts: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>',
   gallery: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>',
+  storm: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5"/>',
   skywarn: '<path d="M13 2 5 14h6l-1 8 9-13h-6z"/>',
   aim: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
   signal: '<path d="M2 12h4l3-8 5 16 3-8h5"/>',
@@ -115,7 +116,7 @@ function unitsRefresh() {
 
 // ---- tabs
 // Wide screens list everything in the sidebar. Phones get the first four in the bottom bar and the rest in the More sheet.
-const TABS = [['weather','Weather'],['globe','Views'],['forecast','Forecast'],['insights','Insights'],['charts','Charts'],['gallery','Gallery']];
+const TABS = [['weather','Weather'],['globe','Views'],['forecast','Forecast'],['insights','Insights'],['storm','Storm'],['charts','Charts'],['gallery','Gallery']];
 const BAR = 4;
 const MORE = [['skywarn','Skywarn'],['-','Dish'],['aim','Aim'],['signal','Signal'],['control','Receiver'],['-','System'],['pi','Pi'],['notify','Notifications'],['mail','Mail'],['images','Files']];
 const moreBtn = document.createElement('button');
@@ -163,6 +164,7 @@ function show(id) {
   if (id === 'mail') { loadMail(); loadShare(); }
   if (id === 'forecast') loadForecast();
   if (id === 'weather') loadWeather();
+  if (id === 'storm') loadStorm();
   if (id === 'skywarn') loadSkywarn();
   if (id === 'notify') { loadNotify(); loadMail(); }
   if (id === 'aim') renderSky();
@@ -1064,6 +1066,10 @@ async function loadWxAlerts() {
   sm.textContent = (loc.length ? '' : 'Nothing in force for Fairfield County or the western Sound. ')
     + (wide ? wide + (loc.length ? ' more' : '') + ' in the wider region (' + wxMine.join(', ') + ').' : '');
   if (sm.textContent) tx.append(sm);
+  if (loc.length) {
+    const b = document.createElement('button'); b.className = 'b ghost mt10'; b.textContent = 'Open the storm page';
+    b.onclick = () => { show('storm'); scrollTo(0, 0); }; tx.append(b);
+  }
   c.append(tx); box.append(c);
 }
 function locBlock(title, rows, note, kv) {
@@ -1306,6 +1312,115 @@ function renderSky() {
 }
 setInterval(() => { if ($('#aim').classList.contains('active')) renderSky(); }, 30000);
 
+// ---- storm: the next 72 hours on one page
+// Four stacked panels on one time axis. Same left and right margins everywhere, so a time lines up from top to bottom.
+let stData = null;
+function stPanel(id, title, h, body, o = {}) {
+  const box = $(id), W = box.clientWidth, L = 34, R = 6, T = 24, B = o.axis ? 18 : 4, d = stData, H = T + h + B;
+  if (!W) return;
+  const X = t => L + (Math.max(d.t, Math.min(d.until, t)) - d.t) / (d.until - d.t) * (W - L - R);
+  let grid = '';
+  const m = new Date(d.t * 1000); m.setMinutes(0, 0, 0);
+  for (let k = 0; k < 76; k++) {
+    m.setHours(m.getHours() + 1); const t = m / 1000, hr = m.getHours();
+    if (t > d.until || hr % 12) continue;
+    grid += `<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${T + h}" stroke="var(--line)" ${hr ? 'stroke-dasharray="2 4"' : ''}/>`;
+    if (o.axis && X(t) > L + 12 && X(t) < W - 20) grid += `<text x="${X(t)}" y="${H - 4}" text-anchor="middle">${hr ? 'noon' : m.toLocaleDateString([], {weekday: 'short'})}</text>`;
+  }
+  const y = o.max == null ? null : v => T + h - (v - (o.min || 0)) / (o.max - (o.min || 0)) * h;
+  if (y) (o.ticks || [o.max]).forEach(v => { grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`; });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img"><text class="t" x="0" y="13"></text>${grid}${body(X, y, T, W - R)}</svg>`;
+  box.querySelector('.t').textContent = title; box.querySelector('svg').setAttribute('aria-label', title);
+  if (o.series) chartReady(box, null, {x0: L, x1: W - R, top: T, bottom: T + h, t0: d.t, t1: d.until, series: o.series});
+}
+const stPath = (pts, X, y) => { let up = true; return pts.map(p => { if (p[1] == null) { up = true; return ''; } const s = (up ? 'M' : 'L') + X(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1); up = false; return s; }).join(''); };
+const stWhen = t => { const x = new Date(t * 1000); return x.toLocaleDateString([], {weekday: 'short'}) + ' ' + x.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).replace(/:00(?=\s*[AP]\.?M)/i, ''); };
+const stStep = (max, n, steps) => steps.find(s => max / s <= n) || steps[steps.length - 1];
+function drawStorm() {
+  const d = stData; if (!d) return;
+  const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), RH = 40;
+  stPanel('#st-bars', d.alerts.length ? 'Alerts' : d.alerts_ok ? 'Alerts: none for Stratford or the western Sound' : 'Alerts: could not be read', d.alerts.length * RH, (X, y, T, right) => d.alerts.map((a, i) => {
+    const c = a.level === 'W' ? 'var(--bad)' : a.level === 'A' ? 'var(--warn)' : 'var(--accent)', x0 = X(a.begin), x1 = X(a.end || d.until), y0 = T + i * RH;
+    const label = a.name + (a.area ? ' (' + (a.area.includes('Sound') ? 'Sound' : a.area) + ')' : '') + ', ' + (a.begin <= d.t ? 'now' : stWhen(a.begin)) + (a.end ? ' to ' + stWhen(a.end) : '');
+    const end = x0 + label.length * 6.4 > right;
+    return `<text x="${end ? right : x0}" y="${y0 + 14}" text-anchor="${end ? 'end' : 'start'}" style="fill:var(--text)">${esc(label)}</text><rect x="${x0}" y="${y0 + 20}" width="${Math.max(4, x1 - x0)}" height="10" rx="4" fill="${c}"/>`;
+  }).join(''));
+  const w = d.points.filter(p => p.t >= d.t - 5400).map(p => [p.t, Units.wmph(p.wind_mph), Units.wmph(p.gust_mph)]), wind = w.map(p => [p[0], p[1]]), gust = w.map(p => [p[0], p[2]]);
+  const wm = Math.max(20, ...w.flatMap(p => [p[1] || 0, p[2] || 0])), ws = stStep(wm, 4, [10, 20, 25, 40]), wt = Math.ceil(wm * 1.12 / ws);
+  stPanel('#st-wind', 'Wind, ' + Units.su(), 130, (X, y, T, right) => {
+    const top = gust.reduce((a, p) => p[1] != null && (!a || p[1] > a[1]) ? p : a, null);
+    const dots = gust.filter(p => p[1] != null && p[0] >= d.t).map(p => `<circle cx="${X(p[0])}" cy="${y(p[1])}" r="3" fill="var(--s2)"/>`).join('');
+    return `<path d="${stPath(wind, X, y)}" fill="none" stroke="var(--s3)" stroke-width="2"/><path d="${stPath(gust, X, y)}" fill="none" stroke="var(--s2)" stroke-width="2"/>${dots}`
+      + (top ? `<text x="${X(top[0])}" y="${y(top[1]) - 8}" text-anchor="middle" style="fill:var(--text);font-weight:650">${top[1]}</text>` : '')
+      + `<rect x="${right - 128}" y="8" width="10" height="3" fill="var(--s3)"/><text x="${right - 114}" y="13">Steady</text><rect x="${right - 62}" y="8" width="10" height="3" fill="var(--s2)"/><text x="${right - 48}" y="13">Gusts</text>`;
+  }, {max: wt * ws, ticks: Array.from({length: wt + 1}, (_, i) => i * ws), series: [{label: 'Steady', color: '--s3', pts: wind}, {label: 'Gusts', color: '--s2', pts: gust}]});
+  const inch = v => Units.metric ? Math.round(v * 25.4) : v, ru = Units.metric ? 'mm' : 'inches';
+  const rm = Math.max(Units.metric ? 10 : 0.5, ...d.rain.map(b => inch(b.in))), rs = stStep(rm, 3, Units.metric ? [5, 10, 25, 50, 100] : [0.25, 0.5, 1, 2, 4]), rt = Math.ceil(rm / rs);
+  stPanel('#st-rain', `Rain in each 12 hours, ${ru}`, 80, (X, y) => d.rain.map(b => {
+    const x0 = X(b.t0) + 1, x1 = X(b.t1) - 1, v = inch(b.in);
+    return (v ? `<rect x="${x0}" y="${y(v)}" width="${Math.max(1, x1 - x0)}" height="${y(0) - y(v)}" rx="3" fill="var(--s1)"/>` : '')
+      + (x1 - x0 > 24 ? `<text x="${(x0 + x1) / 2}" y="${y(v) - 4}" text-anchor="middle" style="fill:var(--text)">${v}</text>` : '');
+  }).join(''), {max: rt * rs * 1.2, ticks: Array.from({length: rt + 1}, (_, i) => +(i * rs).toFixed(2))});
+  const q = d.water, ft = v => v == null ? v : Units.metric ? +(v * 0.3048).toFixed(2) : +v.toFixed(1);
+  $('#st-tide').style.display = q ? '' : 'none';
+  if (q) {
+    const pre = q.predicted.filter(p => p[0] >= d.t && p[0] <= d.until).map(p => [p[0], ft(p[1])]), fl = ft(q.flood.nws_minor), hi = Units.metric ? 4 : 12;
+    stPanel('#st-tide', `Tide at Bridgeport, ${Units.metric ? 'm' : 'ft'} (without storm surge)`, 110, (X, y, T, right) =>
+      `<path d="${stPath(pre, X, y)}" fill="none" stroke="var(--s1)" stroke-width="2"/><line x1="34" x2="${right}" y1="${y(fl)}" y2="${y(fl)}" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 3"/><text x="${right}" y="${y(fl) - 5}" text-anchor="end" style="fill:var(--warn)">minor flooding ${fl}</text>`
+      + q.highs.filter(h => X(h.t) > 48 && X(h.t) < right - 14).map(h => `<text x="${X(h.t)}" y="${y(ft(h.predicted)) - 6}" text-anchor="middle" style="fill:var(--text)">${ft(h.predicted).toFixed(Units.metric ? 2 : 1)}</text>`).join(''),
+      {axis: true, min: Units.metric ? -0.5 : -1.5, max: hi + (Units.metric ? 0.3 : 1), ticks: Units.metric ? [0, 2, 4] : [0, 4, 8, 12], series: [{label: 'Predicted', color: '--s1', pts: pre}]});
+  }
+}
+const stNames = al => {       // warnings first, at most three by name
+  const n = [...new Set([...al].sort((a, b) => 'WAYS'.indexOf(a.level) - 'WAYS'.indexOf(b.level)).map(a => a.name))];
+  return n.slice(0, 3).join(', ') + (n.length > 3 ? ` and ${n.length - 3} more` : '');
+};
+let stTimer = null;
+const stRedraw = () => { clearTimeout(stTimer); stTimer = setTimeout(() => { if ($('#storm').classList.contains('active')) drawStorm(); }, 150); };
+addEventListener('resize', stRedraw);
+async function loadStorm() {
+  let d;
+  try { d = await api('/api/storm'); } catch { d = {error: 'Could not load the storm page.'}; }
+  if (d.error) { if (!stData) $('#st-banner').textContent = d.error; $('#st-feed').textContent = stData ? 'Could not refresh. Showing data from ' + wxFmt(stData.t) + '.' : ''; return; }
+  stData = d;
+  const b = $('#st-banner'), W = d.alerts.some(a => a.level === 'W'), A = d.alerts.some(a => a.level === 'A'), k = d.peak;
+  b.className = 'banner ' + (W ? 'bad' : A || !d.alerts_ok ? 'warn' : d.alerts.length ? '' : 'good');
+  b.textContent = !d.alerts_ok ? 'Alerts could not be read' : d.alerts.length ? stNames(d.alerts) : 'No alerts for Stratford';
+  const gust = k && k.gust_mph, sm = document.createElement('small');
+  sm.textContent = [gust ? `Gusts to ${Units.wmph(gust)} ${Units.su()} around ${stWhen(k.t)}` : k && k.wind_mph != null ? `Wind to ${Units.wmph(k.wind_mph)} ${Units.su()} around ${stWhen(k.t)}, no gusts forecast` : '',
+    d.rain.length ? `${Units.metric ? Math.round(d.rain_in * 25.4) + ' mm' : (d.rain_in + 1e-6).toFixed(1) + ' in'} of rain by ${stWhen(d.rain[d.rain.length - 1].t1)}` : ''].filter(Boolean).join(' · ');
+  b.append(sm);
+  $('#st-feed').textContent = d.feed_min == null || d.feed_min > 15 ? 'No bulletins have arrived over the satellite' + (d.feed_min == null ? '' : ' for ' + (d.feed_min < 120 ? d.feed_min + ' minutes' : Math.round(d.feed_min / 60) + ' hours')) + '. The alerts and forecast here may be out of date.' : '';
+  const n = d.now, q = d.water, ft = v => Units.metric ? (v * 0.3048).toFixed(2) + ' m' : v.toFixed(1) + ' ft', nh = q && q.highs[0], box = $('#st-now'); box.innerHTML = '';
+  const tile = (l, v, s) => { const e = document.createElement('div'); e.className = 'metric'; [['l', l], ['v', v], ['s', s]].forEach(([c, t]) => { const x = document.createElement('div'); x.className = c; x.textContent = t || ''; e.append(x); }); box.append(e); };
+  const plan = d.points.reduce((a, p) => p.wind_mph != null && (!a || Math.abs(p.t - d.t) < Math.abs(a.t - d.t)) ? p : a, null);
+  const planned = plan && Math.abs(plan.t - d.t) < 7200 ? `Forecast for now: ${Units.wmph(plan.gust_mph || plan.wind_mph)}${plan.gust_mph ? ' gusts' : ''}` : '';
+  tile('Wind at the harbor', n.wind_mph == null ? '–' : `${n.wind_dir || ''} ${Units.wmph(Math.round(n.wind_mph))} ${Units.su()}`, [n.gust_mph ? 'gusts ' + Units.wmph(Math.round(n.gust_mph)) : '', planned].filter(Boolean).join(' · '));
+  tile('Pressure at the airport', n.pressure_inhg ? (Units.metric ? Units.p(n.pressure_inhg).toFixed(0) : n.pressure_inhg.toFixed(2)) + ' ' + Units.pu() : '–', [n.tendency && n.tendency.text, n.metar_t && stWhen(n.metar_t)].filter(Boolean).join(' · '));
+  tile('Water level', q && q.level_ft != null ? ft(q.level_ft) : '–', q && q.surge_ft != null ? `${ft(Math.abs(q.surge_ft))} ${q.surge_ft >= 0 ? 'above' : 'below'} prediction` : '');
+  tile('Next high tide', nh ? ft(nh.estimated) : '–', nh ? stWhen(nh.t) + ' · floods from ' + ft(q.flood.nws_minor) : '');
+  const last = d.points.filter(p => p.wind_mph != null).pop();
+  $('#st-note').textContent = d.forecast ? `Forecast for ${d.forecast.name}, issued ${d.forecast.issued}.` + (last ? ` The NWS gives wind through ${stWhen(last.t)}; it isn't shown after that.` : '') + ' The tide line is the normal tide. Wind can push the water well above it, so go by any coastal flood alert.' : 'No forecast bulletin has been received.';
+  drawStorm();
+  const o = $('#st-out'), ps = (d.outlook && d.outlook.paras) || []; o.innerHTML = '';
+  $('#st-out-card').style.display = d.outlook ? '' : 'none';
+  if (d.outlook) { if (!ps.length) skLine(o, 'No hazardous weather expected.'); ps.forEach(x => skLine(o, Units.text(x))); const s = skLine(o, 'Hazardous Weather Outlook, ' + wxFmt(d.outlook.t)); s.className = 'msg'; }
+  $('#st-rep-h').textContent = `Storm reports, last 24 h within ${Units.d(d.report_miles)} ${Units.metric ? 'km' : 'miles'}`;
+  const rp = $('#st-rep'); rp.innerHTML = '';
+  if (!d.reports.length) skLine(rp, 'None received.');
+  d.reports.slice(0, 25).forEach(x => skLine(rp, `${x.where}, ${x.state} · ${Units.d(x.miles)} ${Units.du()}${x.remarks && x.remarks !== '&&' ? ' · ' + Units.text(x.remarks) : ''}`, `${wxFmt(x.t)} ${x.event}${x.mag ? ' ' + x.mag : ''}`));
+  $('#st-text').textContent = d.text;
+}
+$('#st-copy').onclick = async () => {
+  const b = $('#st-copy'), pre = $('#st-text'); let ok = false;
+  try { await navigator.clipboard.writeText(pre.textContent); ok = true; } catch {       // plain http has no clipboard API
+    const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    try { ok = document.execCommand('copy'); } catch {}
+    if (ok) s.removeAllRanges();
+  }
+  b.textContent = ok ? 'Copied' : 'Text selected: copy it'; setTimeout(() => { b.textContent = 'Copy'; }, 2500);
+};
+
 // ---- skywarn: spotter status, CT warnings, storm reports, outlook, tropical
 function skLine(box, text, bold, cls) {
   const d = document.createElement('div'); d.style.margin = '5px 0'; if (cls) d.className = cls;
@@ -1440,6 +1555,7 @@ show(startTab);
 const whenVisible = fn => () => { if (!document.hidden) fn(); };
 pollStatus(); setInterval(whenVisible(pollStatus), 3000);
 setInterval(whenVisible(pollStats), 2000);
+setInterval(whenVisible(() => { if ($('#storm').classList.contains('active')) loadStorm(); }), 120000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollStatus(); pollStats(); } });
 
 // ---- insights: numbers worked out from the satellite, radar, forecasts and signal log

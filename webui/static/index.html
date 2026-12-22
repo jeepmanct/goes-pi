@@ -370,6 +370,31 @@
   <div class="row"><button class="b ghost" id="wx-more" style="display:none">Load more</button></div>
 </section>
 
+<section id="storm">
+  <div class="banner" id="st-banner">Loading…</div>
+  <p class="msg" id="st-feed" style="color:var(--warn)"></p>
+  <div class="grid" id="st-now"></div>
+  <div class="card mt14">
+    <h2>Next 72 hours</h2>
+    <div class="st-p" id="st-bars"></div>
+    <div class="st-p" id="st-wind"></div>
+    <div class="st-p" id="st-rain"></div>
+    <div class="st-p" id="st-tide"></div>
+    <p class="msg" id="st-note"></p>
+  </div>
+  <div class="cols">
+    <div>
+      <div class="card" id="st-out-card"><h2>What the NWS expects</h2><div id="st-out"></div></div>
+      <div class="card"><h2 id="st-rep-h">Storm reports</h2><div id="st-rep"></div></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 class="m0">Situation report</h2><button class="b" id="st-copy">Copy</button></div>
+      <pre id="st-text"></pre>
+    </div>
+  </div>
+  <p class="msg">From National Weather Service bulletins received over the satellite and NOAA's Bridgeport tide gauge. Not an official warning source: use NOAA Weather Radio or your net control for anything safety critical.</p>
+</section>
+
 <section id="skywarn">
   <div class="banner" id="sk-banner">Loading…</div>
   <div class="card"><h2>Warnings and watches for Connecticut</h2><div id="sk-alerts"></div></div>

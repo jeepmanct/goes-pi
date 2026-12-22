@@ -233,6 +233,11 @@ p.msg { max-width: 75ch; }
 .mt14 { margin-top: 14px !important; }
 .ml-auto { margin-left: auto !important; }
 .m0 { margin: 0 !important; }
+.st-p { position: relative; margin-top: 14px; }
+.st-p svg { display: block; width: 100%; height: auto; }
+.st-p text { font-size: 12px; fill: var(--muted); }
+.st-p .t { font-size: 13px; font-weight: 650; fill: var(--text); }
+#st-text { margin: 12px 0 0; max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; font: 13.5px/1.55 ui-monospace, Menlo, Consolas, monospace; user-select: text; }
 .spark { height: 120px !important; margin-top: 10px !important; }
 .grow12 { flex: 1 !important; min-width: 12em !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
