@@ -12,7 +12,8 @@ watch.EMWIN, watch.SEEN = tmp / "emwin", tmp / "seen"
 watch.EMWIN.mkdir()
 watch._wx_cfg = lambda: {"on": True, "offices": ["OKX"], "levels": ["W", "A"], "zones": []}
 sent = []
-watch.notify = lambda subject, body, **k: sent.append(subject)
+watch.notify = lambda subject, body, **k: sent.append(subject) or True
+watch.notify_settings = lambda: {"enabled": {}}
 
 
 def bulletin(head, age_h, phen="GL", kind="MWW", office="OKX", vtec=True):

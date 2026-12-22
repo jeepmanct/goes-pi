@@ -69,8 +69,20 @@ def _config():
     return cfg
 
 
-def notify(subject, body, key=None, every=6 * 3600):
-    """Email the recipients: NWS warnings to everyone, technical alerts to the primary. key+every rate-limits repeats of the same alert."""
+def _push_alert(cfg, subject, body):
+    """Phone push for an alert, when [alerts] ntfy_topic is set. True if it went out."""
+    try:
+        return _digest().push(cfg, subject, body[:900],
+                              "urgent" if subject.startswith("NWS:") and "Warning" in subject else "high",
+                              "rotating_light" if subject.startswith("NWS:") else "warning")
+    except Exception as e:
+        print("push error:", e, flush=True)
+        return False
+
+
+def notify(subject, body, key=None, every=6 * 3600, phone=True):
+    """Email the recipients: NWS warnings to everyone, technical alerts to the primary. key+every rate-limits repeats of the same alert.
+    phone=False: the phone push already went out, send only the email."""
     cat = "nws" if subject.startswith("NWS:") else "system"
     if not notify_settings()["enabled"].get(cat, True):
         log_notification(subject, body, "email", cat, False, "switched off")
@@ -96,12 +108,8 @@ def notify(subject, body, key=None, every=6 * 3600):
         msg.set_content(body)
         _digest().send(cfg, msg)
         _state["last_alert"] = {"t": time.time(), "subject": subject}
-        try:   # phone push too, when [alerts] ntfy_topic is set
-            _digest().push(cfg, subject, body[:900],
-                           "urgent" if subject.startswith("NWS:") and "Warning" in subject else "high",
-                           "rotating_light" if subject.startswith("NWS:") else "warning")
-        except Exception as e:
-            print("push error:", e, flush=True)
+        if phone:
+            _push_alert(cfg, subject, body)
         print("alert sent:", subject, flush=True)
         log_notification(subject, body, "email + push", cat, True)
         return True
@@ -309,16 +317,31 @@ def _text(p):
 
 
 WX_WINDOW = 2 * 86400        # only bulletins this recent can alert, and SEEN remembers every name in this window
+WX_CATCHUP = 6 * 3600       # an alert not sent yet (panel was down, no internet) is still worth sending for this long
 STAMP_RE = re.compile(r"_KWIN_(\d{14})_")
+END_RE = re.compile(r"/[OTEX]\.[A-Z]{3}\.K[A-Z]{3}\.[A-Z]{2}\.[WAYS]\.\d{4}\.\w+-(\d{6}T\d{4})Z/")
+_wx_pushed = set()         # bulletins whose phone push went out while their email is still being retried
+
+
+def _stamp(fname):
+    """Receive time (epoch) from the file name, or None."""
+    m = STAMP_RE.search(fname)
+    try:
+        return calendar.timegm(time.strptime(m.group(1), "%Y%m%d%H%M%S")) if m else None
+    except ValueError:
+        return None
 
 
 def _recent(fname, now):
     """True if the bulletin's own receive stamp is inside WX_WINDOW. Names without a readable stamp are ignored."""
-    m = STAMP_RE.search(fname)
-    try:
-        return bool(m) and calendar.timegm(time.strptime(m.group(1), "%Y%m%d%H%M%S")) > now - WX_WINDOW
-    except ValueError:
-        return False
+    t = _stamp(fname)
+    return t is not None and t > now - WX_WINDOW
+
+
+def _expired(txt, now):
+    """True when every event in the bulletin has an end time and all of them have passed."""
+    ends = END_RE.findall(txt)
+    return bool(ends) and all(e != "000000T0000" and calendar.timegm(time.strptime(e, "%y%m%dT%H%M")) < now for e in ends)
 
 
 def wx_events(txt, levels):
@@ -354,15 +377,17 @@ def wx_events(txt, levels):
 
 
 def wx_check(first_run=False, dry=False):
-    """Look at new EMWIN warning bulletins. first_run only records them (no email). Returns matches.
-    Old bulletins never alert, whatever SEEN holds, so losing or trimming that file cannot repeat an old warning."""
+    """Alert on new EMWIN warning bulletins. Returns [(title, office, body)] of the ones that needed an alert.
+    A bulletin goes into SEEN only when its alert was sent (or it needs none), so one that arrived around a panel restart
+    or while the internet was down is retried every pass for WX_CATCHUP, unless it expires first. Bulletins older than
+    that never alert, whatever SEEN holds. first_run only records what is there: for a new install with no SEEN yet."""
     wall = time.time()
     cfg = _wx_cfg()
     if not cfg["on"]:
         return []
     seen = set(SEEN.read_text().split()) if SEEN.exists() else set()
     offices = {o[-3:] for o in cfg["offices"]}
-    new, hits = [], []
+    done, hits = set(), []
     try:
         names = (e.name for e in os.scandir(EMWIN))   # lazily: not Path.glob (a Path object per file) and not a list of ~350k names every 2 minutes
     except OSError:
@@ -370,43 +395,68 @@ def wx_check(first_run=False, dry=False):
     for fname in names:
         if fname[-9:-6] not in offices or fname in seen or not NAME_RE.search(fname) or not _recent(fname, wall):
             continue
-        p = EMWIN / fname
-        new.append(fname)
-        if first_run:
-            continue
-        txt = _text(p)
-        ev = wx_events(txt, cfg["levels"])
-        if ev and (not cfg["zones"] or any(z in txt for z in cfg["zones"])):
-            hits.append((*ev, txt))
-    if not dry:
-        keep = sorted(n for n in seen | set(new) if _recent(n, wall))
-        if new or len(keep) != len(seen):
+        if not first_run and _stamp(fname) > wall - WX_CATCHUP:
+            txt = _text(EMWIN / fname)
+            ev = wx_events(txt, cfg["levels"])
+            if ev and (not cfg["zones"] or any(z in txt for z in cfg["zones"])) and not _expired(txt, wall):
+                hits.append((fname, *ev, txt))
+                continue
+        done.add(fname)
+
+    def save():
+        keep = sorted(n for n in seen | done if _recent(n, wall))
+        if len(keep) != len(seen) or done - seen:
             tmp = SEEN.with_name(SEEN.name + ".tmp")
             tmp.write_text("\n".join(keep) + "\n")
             tmp.replace(SEEN)
-    out = []
-    for name, office, txt in hits:
+    if not dry:
+        save()
+    hits.sort(key=lambda h: ("Warning" not in h[1], _stamp(h[0])))      # warnings first, then oldest first
+    out, mail_ok = [], True
+    for fname, name, office, txt in hits:
         lines = txt.strip().splitlines()
         body = "\n".join(lines[:60]) + ("\n[...]" if len(lines) > 60 else "")
+        got = _stamp(fname)
+        if wall - got > 900:
+            body = "Late alert: this bulletin arrived at " + time.strftime("%-I:%M %p", time.localtime(got)) + ".\n\n" + body
         out.append((name, office, body))
-        if not dry:
-            now = time.monotonic()
-            _wx_sent[:] = [t for t in _wx_sent if now - t < 3600]
-            if len(_wx_sent) < WX_MAX_PER_HOUR:
+        if dry:
+            continue
+        subject = f"NWS: {name} - {office}"
+        now = time.monotonic()
+        _wx_sent[:] = [t for t in _wx_sent if now - t < 3600]
+        if len(_wx_sent) >= WX_MAX_PER_HOUR:
+            break                               # the rest stay unsent and go out when the hourly limit allows
+        off = not notify_settings()["enabled"].get("nws", True)
+        if off or (mail_ok and notify(subject, body, phone=fname not in _wx_pushed)):
+            if not off:
                 _wx_sent.append(now)
-                notify(f"NWS: {name} - {office}", body)
+            else:
+                notify(subject, body)           # only writes "switched off" to the log
+            _wx_pushed.discard(fname)
+            done.add(fname)
+            save()
+            continue
+        mail_ok = False                         # one mail timeout per pass is enough; the phone may still be reachable
+        if fname not in _wx_pushed:
+            try:
+                if _push_alert(_config(), subject, body):
+                    _wx_pushed.add(fname)
+            except Exception as e:
+                print("push error:", e, flush=True)
     return out
 
 
 def _wx_loop():
     time.sleep(30)
-    wx_check(first_run=True)
+    first = not SEEN.exists()
     while True:
-        time.sleep(120)
         try:
-            wx_check()
+            wx_check(first_run=first)
+            first = False
         except Exception as e:
             print("weather alert error:", e, flush=True)
+        time.sleep(120)
 
 
 # ---- long-term trend and daily health (phone push only; not emailed to the briefing list) --------------
