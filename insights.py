@@ -406,7 +406,7 @@ CATS = ["clear", "cloudy", "fog", "rain", "snow"]
 
 def dish_section(metars, now):
     sig = read_jsonl(SIGNAL)
-    radar = sorted((ts(r["t"]), r) for r in read_jsonl(RADAR_LOG))
+    radar = sorted(((ts(r["t"]), r) for r in read_jsonl(RADAR_LOG)), key=lambda x: x[0])     # times can repeat; never compare the rows
     daily = {}
     try:
         daily = json.loads(DISH_DAILY.read_text())
@@ -420,30 +420,35 @@ def dish_section(metars, now):
         day = dt.datetime.fromtimestamp(t, dt.timezone.utc).astimezone(LOCAL).date().isoformat()
         m = nearest(metars, t, 70 * 60)
         rd = nearest(radar, t, 20 * 60)
-        cat = "clear"
+        cat = None          # no airport report (they arrive through the dish, so outages have none): weather unknown
         if m:
             d = m[1]
             k = wx_kind(d)
             pct = obs_sky_pct(d)
             cat = k or ("cloudy" if (pct or 0) >= 75 else "clear")
-        if rd and (rd[1].get("max10") or -99) >= 15 and cat not in ("snow",):
+        if rd and (rd[1].get("max10") or -99) >= 15 and cat != "snow":
             cat = "rain"
         sep = local.sun_separation(t)
         sb = next((lab for lim, lab in SUN_BINS if sep is not None and sep < lim), "sun down") if sep is not None else "sun down"
         locked = 1 if r["ok"] >= 40 else 0
-        e = fresh.setdefault(day, {"cat": {}, "sun": {}})
+        e = fresh.setdefault(day, {"v": 2, "cat": {}, "sun": {}})
         for grp, key in (("cat", cat), ("sun", sb)):
+            if key is None:
+                continue
             a = e[grp].setdefault(key, [0, 0.0, 0])
             a[0] += 1
             a[1] += float(r["vit"])
             a[2] += locked
-    daily.update(fresh)
+    total = lambda v: sum(a[0] for a in v["sun"].values())
+    for d, v in fresh.items():      # the oldest day in the signal log is partly trimmed: keep the fuller saved copy
+        if d not in daily or daily[d].get("v") != 2 or total(v) >= total(daily[d]):
+            daily[d] = v
     cut = (dt.datetime.now(LOCAL) - dt.timedelta(days=365)).date().isoformat()
     daily = {d: v for d, v in daily.items() if d >= cut}
     DISH_DAILY.write_text(json.dumps(daily))
     tot = {"cat": {}, "sun": {}}
     for v in daily.values():
-        for grp in ("cat", "sun"):
+        for grp in ("cat", "sun") if v.get("v") == 2 else ("sun",):     # older days counted unknown weather as clear
             for k, a in v[grp].items():
                 s = tot[grp].setdefault(k, [0, 0.0, 0])
                 for i in range(3):
@@ -459,11 +464,11 @@ def dish_section(metars, now):
         c["delta"] = r1(c["vit"] - base) if base is not None else None
     perday = []
     for d, v in sorted(daily.items())[-14:]:
-        n = sum(a[0] for a in v["cat"].values())
+        n = total(v)
         if n:
-            perday.append({"date": d, "minutes": n, "vit": r1(sum(a[1] for a in v["cat"].values()) / n),
-                           "locked_pct": r1(100 * sum(a[2] for a in v["cat"].values()) / n)})
-    return {"days": len(daily), "minutes": sum(c["minutes"] for c in cats), "categories": cats, "sun": sun, "per_day": perday}
+            perday.append({"date": d, "minutes": n, "vit": r1(sum(a[1] for a in v["sun"].values()) / n),
+                           "locked_pct": r1(100 * sum(a[2] for a in v["sun"].values()) / n)})
+    return {"days": sum(1 for v in daily.values() if v.get("v") == 2 and v["cat"]), "minutes": sum(c["minutes"] for c in cats), "categories": cats, "sun": sun, "per_day": perday}
 
 
 # ---- newest pictures -----------------------------------------------------------------------------------------------
