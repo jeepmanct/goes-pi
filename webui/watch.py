@@ -5,6 +5,7 @@ Started from app.py with start(procs). Everything here runs in daemon threads.
   - watchdog: restarts goesrecv/goesproc that died or stalled while the user wants them running
   - alerts: emails for no-signal, restarts, low disk / high temperature, and NWS warnings from EMWIN
 """
+import calendar
 import collections
 import datetime as dt
 import json
@@ -283,13 +284,13 @@ def status():
 # ---- NWS warnings from EMWIN ---------------------------------------------------
 
 PHEN = {"TO": "Tornado", "SV": "Severe Thunderstorm", "FF": "Flash Flood", "FL": "Flood", "FA": "Areal Flood",
-        "SM": "Special Marine", "EW": "Extreme Wind", "WS": "Winter Storm", "BZ": "Blizzard", "IS": "Ice Storm",
+        "SM": "Special Marine", "MA": "Special Marine", "EW": "Extreme Wind", "WS": "Winter Storm", "BZ": "Blizzard", "IS": "Ice Storm",
         "HU": "Hurricane", "TR": "Tropical Storm", "SS": "Storm Surge", "HW": "High Wind", "CF": "Coastal Flood",
         "SQ": "Snow Squall", "LE": "Lake Effect Snow", "DS": "Dust Storm", "EH": "Excessive Heat", "HT": "Heat",
         "WW": "Winter Weather", "WC": "Wind Chill", "FZ": "Freeze", "FR": "Frost", "GL": "Gale", "SE": "Hazardous Seas",
         "SC": "Small Craft", "SR": "Storm", "TS": "Tsunami", "FW": "Red Flag"}
 SIG = {"W": "Warning", "A": "Watch", "Y": "Advisory", "S": "Statement"}
-VTEC = re.compile(r"/[OTEX]\.(NEW|EXA|EXB|UPG)\.(K[A-Z]{3})\.([A-Z]{2})\.([WAYS])\.(\d{4})\.")
+VTEC = re.compile(r"/[OTEX]\.([A-Z]{3})\.(K[A-Z]{3})\.([A-Z]{2})\.([WAYS])\.(\d{4})\.")
 NAME_RE = re.compile(r"-\d-([A-Z]{3})([A-Z0-9]{3})([A-Z]{2})\.TXT$")
 ZONE_RE = re.compile(r"^[A-Z]{2}[CZ]\d{3}[->\dA-Z]*", re.M)
 
@@ -307,45 +308,84 @@ def _text(p):
     return p.read_bytes().decode("utf-8", errors="replace").replace("\r\r\n", "\n").replace("\r\n", "\n")
 
 
+WX_WINDOW = 2 * 86400        # only bulletins this recent can alert, and SEEN remembers every name in this window
+STAMP_RE = re.compile(r"_KWIN_(\d{14})_")
+
+
+def _recent(fname, now):
+    """True if the bulletin's own receive stamp is inside WX_WINDOW. Names without a readable stamp are ignored."""
+    m = STAMP_RE.search(fname)
+    try:
+        return bool(m) and calendar.timegm(time.strptime(m.group(1), "%Y%m%d%H%M%S")) > now - WX_WINDOW
+    except ValueError:
+        return False
+
+
+def wx_events(txt, levels):
+    """(title, office) for everything newly issued, expanded or upgraded in one bulletin, warnings first; None if nothing is.
+    A watch that became a warning reads "Gale Warning (was a watch)", also when that warning was already in force."""
+    codes = list(dict.fromkeys(VTEC.findall(txt)))
+    live = {(phen, sig) for action, _o, phen, sig, _n in codes if action not in ("UPG", "CAN", "EXP")}
+    upgraded = {phen for action, _o, phen, sig, _n in codes if action == "UPG" and sig == "A"}
+    label = lambda phen, sig: f"{PHEN.get(phen, phen)} {SIG.get(sig, sig)}"
+    items, office = {}, None
+    for action, off, phen, sig, _n in codes:
+        if action not in ("NEW", "EXA", "EXB", "UPG") or sig not in levels:
+            continue
+        note = " (expanded)" if action in ("EXA", "EXB") else ""
+        if action == "UPG":
+            if sig != "A":
+                continue                    # a warning replaced by another one: the new one has its own code
+            if (phen, "W") in live and "W" in levels:
+                sig = "W"
+            elif any(s == "W" for _p, s in live) and "W" in levels:
+                continue                    # e.g. a gale watch that became a storm warning, listed by its own code
+            else:
+                note = " (upgraded)"
+        if sig == "W" and phen in upgraded:
+            note = " (was a watch)"
+        office = office or off
+        if items.get((phen, sig)) != "":        # plain "newly issued" wins over "expanded"
+            items[phen, sig] = note
+    if not items:
+        return None
+    order = sorted(items, key=lambda k: k[1] != "W")        # stable: warnings first, otherwise bulletin order
+    return ", ".join(label(*k) + items[k] for k in order), office
+
+
 def wx_check(first_run=False, dry=False):
-    """Look at new EMWIN warning bulletins. first_run only records them (no email). Returns matches."""
+    """Look at new EMWIN warning bulletins. first_run only records them (no email). Returns matches.
+    Old bulletins never alert, whatever SEEN holds, so losing or trimming that file cannot repeat an old warning."""
+    wall = time.time()
     cfg = _wx_cfg()
     if not cfg["on"]:
         return []
     seen = set(SEEN.read_text().split()) if SEEN.exists() else set()
+    offices = {o[-3:] for o in cfg["offices"]}
     new, hits = [], []
     try:
         names = (e.name for e in os.scandir(EMWIN))   # lazily: not Path.glob (a Path object per file) and not a list of ~350k names every 2 minutes
     except OSError:
         names = ()
     for fname in names:
-        if not fname.endswith(".TXT") or fname in seen:
-            continue
-        m = NAME_RE.search(fname)
-        if not m or f"K{m.group(2)}" not in [("K" + o[-3:]) for o in cfg["offices"]]:
+        if fname[-9:-6] not in offices or fname in seen or not NAME_RE.search(fname) or not _recent(fname, wall):
             continue
         p = EMWIN / fname
         new.append(fname)
         if first_run:
             continue
         txt = _text(p)
-        for v in VTEC.finditer(txt):
-            action, office, phen, sig, num = v.groups()
-            if sig not in cfg["levels"]:
-                continue
-            if cfg["zones"] and not any(z in txt for z in cfg["zones"]):
-                continue
-            hits.append((p, action, office, phen, sig, num, txt))
-            break
+        ev = wx_events(txt, cfg["levels"])
+        if ev and (not cfg["zones"] or any(z in txt for z in cfg["zones"])):
+            hits.append((*ev, txt))
     if not dry:
-        SEEN.write_text("\n".join(sorted(seen | set(new))[-3000:]) + "\n")
+        keep = sorted(n for n in seen | set(new) if _recent(n, wall))
+        if new or len(keep) != len(seen):
+            tmp = SEEN.with_name(SEEN.name + ".tmp")
+            tmp.write_text("\n".join(keep) + "\n")
+            tmp.replace(SEEN)
     out = []
-    for p, action, office, phen, sig, num, txt in hits:
-        name = f"{PHEN.get(phen, phen)} {SIG.get(sig, sig)}"
-        if action in ("EXA", "EXB"):
-            name += " (expanded)"
-        elif action == "UPG":
-            name += " (upgrade)"
+    for name, office, txt in hits:
         lines = txt.strip().splitlines()
         body = "\n".join(lines[:60]) + ("\n[...]" if len(lines) > 60 else "")
         out.append((name, office, body))

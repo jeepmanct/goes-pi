@@ -9,7 +9,7 @@ mail.conf
 .digest-sent
 .digest-failed
 signal-history.jsonl
-.alerts-seen
+.alerts-seen*
 webui/*.bak*
 share-token.txt
 share-tokens.json
