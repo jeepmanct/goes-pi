@@ -300,11 +300,13 @@ def _pfm_block(text, zone):
     return None
 
 
-def _row_tokens(lines, label, n):
+def _row_tokens(lines, label, n, hdr):
+    """n tokens of a row, "" where the bulletin leaves an hour blank; None when the row is missing or empty. Placed by column:
+    updates issued during the day leave the hours already past blank, so counting tokens would shift the whole forecast."""
     for ln in lines:
         if ln.startswith(label):
-            toks = ln[len(label):].split()
-            return (toks + [""] * n)[:n] if toks else None
+            got = _slots_by_header(" " * len(label) + ln[len(label):], hdr, n)
+            return [got.get(i, "") for i in range(n)] if got else None
     return None
 
 
@@ -328,7 +330,7 @@ def _slots_by_header(line, hdr, n):
 
 def point_forecast(zone=None, rows=None, keep_past=False):
     """3-hourly (then 6-hourly) forecast for the home point from the PFM bulletin: list of dicts with t, temp, dew,
-    wind_dir, wind_mph, sky, pop, plus the point's name and issue time. None if no bulletin."""
+    wind_dir, wind_mph, gust_mph, sky, pop, qpf_in (both for the 12 hours ending then), plus the point's name and issue time. None if no bulletin."""
     zone = zone or HOME["zone"]
     for r in (rows if rows is not None else _newest("PFM", HOME["office"], n=6, hours=30)):
         try:
@@ -356,12 +358,16 @@ def point_forecast(zone=None, rows=None, keep_past=False):
             year = 2000 + int(yy) if yy else dt.datetime.now().year
             t0 = dt.datetime(year, int(mo), int(da), hours[0], tzinfo=dt.timezone.utc).timestamp() - tz * 3600
             step = 3 * 3600 if sect == "3hrly" else 6 * 3600
-            block = lines[idx:]
-            temp, dew = _row_tokens(block, "Temp", n), _row_tokens(block, "Dewpt", n)
-            wd, ws = _row_tokens(block, "Wind dir", n), _row_tokens(block, "Wind spd", n)
+            hours_line = lines[idx]
+            end = next((i for i in range(idx + 1, len(lines)) if lines[i].startswith("Date ")), len(lines))
+            block = lines[idx:end]                          # this section only: a missing row must not be read from the next one
+            gust = _row_tokens(block, "Wind gust", n, hours_line)
+            qpf = _row_tokens(block, "QPF 12hr", n, hours_line)       # inches in the 12 hours ending at that column
+            temp, dew = _row_tokens(block, "Temp", n, hours_line), _row_tokens(block, "Dewpt", n, hours_line)
+            wd, ws = _row_tokens(block, "Wind dir", n, hours_line), _row_tokens(block, "Wind spd", n, hours_line)
             pw_line = next((ln for ln in block if ln.startswith("PWind dir")), "")
             pwd = {} if wd else _slots_by_header(pw_line, lines[idx], n)
-            sky = _row_tokens(block, "Clouds", n) or _row_tokens(block, "Avg clouds", n)
+            sky = _row_tokens(block, "Clouds", n, hours_line) or _row_tokens(block, "Avg clouds", n, hours_line)
             pop_line = next((ln for ln in block if ln.startswith("PoP 12hr")), "")
             pops = _slots(pop_line, "PoP 12hr", n)
             for i in range(n):
@@ -374,7 +380,9 @@ def point_forecast(zone=None, rows=None, keep_past=False):
                                "wind_dir": (wd[i] or None) if wd else pwd.get(i),
                                "wind_mph": int(ws[i]) if ws and ws[i].isdigit() else None,
                                "sky": SKY_PFM.get(sky[i], sky[i]) or None if sky else None,
-                               "pop": int(pops[i]) if i in pops and pops[i].isdigit() else None, "step_h": step // 3600})
+                               "pop": int(pops[i]) if i in pops and pops[i].isdigit() else None, "step_h": step // 3600,
+                               "gust_mph": int(gust[i]) if gust and gust[i].isdigit() else None,
+                               "qpf_in": float(qpf[i]) if qpf and re.fullmatch(r"\d*\.?\d+", qpf[i]) else None})
         if points:
             if not keep_past:
                 points = [pt for pt in points if pt["t"] >= time.time() - 3 * 3600]
