@@ -25,3 +25,5 @@ ntfy_topic = ""                       # phone pushes via ntfy; pick a long rando
 # heartbeat_url = ""                  # optional dead-man-switch ping (e.g. a healthchecks.io URL)
 # wx_offices = ["OKX"]                # NWS offices to watch for warnings/watches
 # wx_levels = ["W", "A"]              # W = warning, A = watch (Y = advisory)
+# wx_internet_backup = true          # use api.weather.gov while no bulletins arrive over the satellite
+# wx_areas = ["CT", "NY", "NJ", "AN"] # states and sea areas asked for then; only wx_offices alerts are used

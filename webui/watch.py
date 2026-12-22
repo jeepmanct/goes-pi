@@ -4,6 +4,7 @@ Started from app.py with start(procs). Everything here runs in daemon threads.
   - signal history: one averaged goesrecv sample per minute -> ~/goes/signal-history.jsonl
   - watchdog: restarts goesrecv/goesproc that died or stalled while the user wants them running
   - alerts: emails for no-signal, restarts, low disk / high temperature, and NWS warnings from EMWIN
+    (from api.weather.gov instead while no bulletins arrive over the satellite)
 """
 import calendar
 import collections
@@ -309,7 +310,8 @@ def _wx_cfg():
     except (OSError, ValueError):
         a = {}
     return {"on": a.get("weather", True), "offices": a.get("wx_offices", ["OKX"]),
-            "levels": a.get("wx_levels", ["W", "A"]), "zones": a.get("wx_zones", [])}
+            "levels": a.get("wx_levels", ["W", "A"]), "zones": a.get("wx_zones", []),
+            "internet": a.get("wx_internet_backup", True), "areas": a.get("wx_areas", ["CT", "NY", "NJ", "AN"])}
 
 
 def _text(p):
@@ -376,6 +378,184 @@ def wx_events(txt, levels):
     return ", ".join(label(*k) + items[k] for k in order), office
 
 
+def _wx_deliver(ident, subject, body, mail_ok=True):
+    """Send one weather alert. "done": sent (or weather alerts are switched off); "limit": hourly limit reached, nothing sent;
+    "retry": the email did not go out (mail_ok=False: not tried). Then the phone push still goes out, once per ident."""
+    now = time.monotonic()
+    _wx_sent[:] = [t for t in _wx_sent if now - t < 3600]
+    if len(_wx_sent) >= WX_MAX_PER_HOUR:
+        return "limit"
+    if not notify_settings()["enabled"].get("nws", True):
+        notify(subject, body)                   # only writes "switched off" to the log
+        return "done"
+    if mail_ok and notify(subject, body, phone=ident not in _wx_pushed):
+        _wx_sent.append(now)
+        _wx_pushed.discard(ident)
+        return "done"
+    if ident not in _wx_pushed:
+        try:
+            if _push_alert(_config(), subject, body):
+                _wx_pushed.add(ident)
+        except Exception as e:
+            print("push error:", e, flush=True)
+    return "retry"
+
+
+# ---- the same warnings from api.weather.gov, only while the satellite feed is silent ----
+
+WEB_SEEN = GOES_DIR / ".alerts-seen-web"      # "<event key> <epoch>" of what was alerted from the internet
+WEB_AFTER = 15 * 60          # no bulletin for this long: use the internet (normal gaps are a minute or two)
+WEB_KNOWN_DAYS = 10
+WEB_FIRST = ["TO", "EW", "SV", "FF"]            # most urgent first within the warnings
+_web_known = {}              # OKX bulletin name -> event keys in it
+_web_state = {"on": False}
+
+
+def _event_key(office, phen, sig, num):
+    return f"{office}.{phen}.{sig}.{num}"
+
+
+def feed_age(now=None):
+    """Seconds since the newest EMWIN text was received, or None if there is none at all."""
+    newest = ""
+    try:
+        with os.scandir(EMWIN) as it:
+            for e in it:
+                n = e.name
+                i = n.find("_KWIN_") + 6
+                if i > 5 and n[i:i + 14] > newest and n.endswith(".TXT") and n[i:i + 14].isdigit():
+                    newest = n[i:i + 14]
+    except OSError:
+        pass
+    t = _stamp(f"_KWIN_{newest}_") if newest else None
+    return None if t is None else (now or time.time()) - t
+
+
+def _events_received(offices, now):
+    """Keys of every event named in a bulletin that did arrive over the satellite in the last WEB_KNOWN_DAYS."""
+    keys, live = set(), set()
+    try:
+        names = [e.name for e in os.scandir(EMWIN) if e.name[-9:-6] in offices and e.name.endswith(".TXT")]
+    except OSError:
+        names = []
+    for n in names:
+        if (_stamp(n) or 0) < now - WEB_KNOWN_DAYS * 86400:
+            continue
+        live.add(n)
+        if n not in _web_known:
+            _web_known[n] = {_event_key(o, ph, sg, num) for _a, o, ph, sg, num in VTEC.findall(_text(EMWIN / n))}
+        keys |= _web_known[n]
+    for gone in set(_web_known) - live:
+        del _web_known[gone]
+    return keys
+
+
+def _web_seen(now):
+    out = {}
+    try:
+        for ln in WEB_SEEN.read_text().splitlines():
+            k, _, t = ln.rpartition(" ")
+            if k and float(t) > now - 14 * 86400:
+                out[k] = float(t)
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def _fetch_web_alerts(areas):
+    """Active alerts for whole states and sea areas (never this station's own location) from the National Weather Service."""
+    import urllib.request
+    url = "https://api.weather.gov/alerts/active?status=actual&area=" + ",".join(a for a in areas if re.fullmatch(r"[A-Z]{2}", a))
+    req = urllib.request.Request(url, headers={"User-Agent": "goes-panel", "Accept": "application/geo+json"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.load(resp)["features"]
+
+
+def _iso(t):
+    try:
+        return dt.datetime.fromisoformat(t).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def web_events(features, cfg, known, seen, last_sat, now):
+    """[(ident, title, office, text)] of alerts in the feed that were neither received by satellite nor sent before.
+    An event already known is news again only when it was expanded after the last satellite bulletin (last_sat)."""
+    offices = {"K" + o[-3:] for o in cfg["offices"]}
+    out = {}
+    for f in features:
+        p = f.get("properties") or {}
+        ends = _iso(p.get("ends")) or _iso(p.get("expires"))
+        if p.get("status") != "Actual" or p.get("messageType") == "Cancel" or (ends and ends < now):
+            continue
+        if cfg["zones"] and not set(cfg["zones"]) & set((p.get("geocode") or {}).get("UGC") or []):
+            continue
+        for action, office, phen, sig, num in VTEC.findall("\n".join((p.get("parameters") or {}).get("VTEC") or [])):
+            if office not in offices or sig not in cfg["levels"] or action in ("CAN", "EXP", "UPG"):
+                continue
+            key, note, ident = _event_key(office, phen, sig, num), "", None
+            if key not in known and key not in seen:
+                ident = key
+            elif action in ("EXA", "EXB") and (_iso(p.get("sent")) or 0) > max(last_sat, seen.get(key, 0)):
+                ident, note = f"{key}+{p['sent']}", " (expanded)"
+            if ident is None or ident in seen or ident in out:
+                continue
+            text = "\n\n".join(x.strip() for x in (p.get("headline"), p.get("description"), p.get("instruction")) if x)
+            out[ident] = (ident, f"{PHEN.get(phen, phen)} {SIG.get(sig, sig)}{note}", office, text, sig, phen)
+    rank = lambda e: (e[4] != "W", WEB_FIRST.index(e[5]) if e[5] in WEB_FIRST else len(WEB_FIRST))
+    return [e[:4] for e in sorted(out.values(), key=rank)]
+
+
+def wx_web_check(dry=False, fetch=_fetch_web_alerts):
+    """While no bulletins arrive over the satellite, alert from the internet feed. Returns the new events, [] when idle.
+    After the satellite is back it goes on until one check got through completely, so nothing issued during a gap in both is lost."""
+    now = time.time()
+    cfg = _wx_cfg()
+    if not cfg["on"] or not cfg["internet"]:
+        return []
+    age = feed_age(now)
+    active = age is None or age > WEB_AFTER
+    if active and not _web_state["on"]:
+        _web_state["on"] = True
+        print("weather alerts: no bulletins from the satellite, using api.weather.gov", flush=True)
+    if not _web_state["on"]:
+        return []
+    try:
+        features = fetch(cfg["areas"])
+    except Exception as e:                      # no internet either: tried again on the next pass
+        print("weather.gov failed:", type(e).__name__, flush=True)
+        return []
+    seen = _web_seen(now)
+    events = web_events(features, cfg, _events_received({o[-3:] for o in cfg["offices"]}, now), seen,
+                        now - age if age is not None else 0, now)
+    if dry:
+        return events
+    mail_ok = complete = True
+    for ident, name, office, text in events:
+        body = "From weather.gov, because no bulletins arrived over the satellite for a while.\n\n" + text[:6000]
+        got = _wx_deliver(ident, f"NWS: {name} - {office}", body, mail_ok)
+        if got == "limit":
+            complete = False
+            break
+        if got == "retry":
+            mail_ok = complete = False
+            continue
+        seen[ident] = now
+        tmp = WEB_SEEN.with_name(WEB_SEEN.name + ".tmp")
+        tmp.write_text("".join(f"{k} {t:.0f}\n" for k, t in seen.items()))
+        tmp.replace(WEB_SEEN)
+    if complete and not active:
+        _web_state["on"] = False
+        print("weather alerts: satellite feed is back", flush=True)
+    return events
+
+
+def _sent_from_web(txt, levels, web):
+    """True if everything newly issued in this bulletin was already alerted from the internet (a late or repeated copy)."""
+    codes = [c for c in VTEC.findall(txt) if c[0] in ("NEW", "EXA", "EXB") and c[3] in levels]
+    return bool(codes) and all(a == "NEW" and _event_key(o, ph, sg, n) in web for a, o, ph, sg, n in codes)
+
+
 def wx_check(first_run=False, dry=False):
     """Alert on new EMWIN warning bulletins. Returns [(title, office, body)] of the ones that needed an alert.
     A bulletin goes into SEEN only when its alert was sent (or it needs none), so one that arrived around a panel restart
@@ -387,6 +567,7 @@ def wx_check(first_run=False, dry=False):
         return []
     seen = set(SEEN.read_text().split()) if SEEN.exists() else set()
     offices = {o[-3:] for o in cfg["offices"]}
+    web = _web_seen(wall)
     done, hits = set(), []
     try:
         names = (e.name for e in os.scandir(EMWIN))   # lazily: not Path.glob (a Path object per file) and not a list of ~350k names every 2 minutes
@@ -398,7 +579,8 @@ def wx_check(first_run=False, dry=False):
         if not first_run and _stamp(fname) > wall - WX_CATCHUP:
             txt = _text(EMWIN / fname)
             ev = wx_events(txt, cfg["levels"])
-            if ev and (not cfg["zones"] or any(z in txt for z in cfg["zones"])) and not _expired(txt, wall):
+            if ev and (not cfg["zones"] or any(z in txt for z in cfg["zones"])) and not _expired(txt, wall) \
+                    and not _sent_from_web(txt, cfg["levels"], web):
                 hits.append((fname, *ev, txt))
                 continue
         done.add(fname)
@@ -422,28 +604,14 @@ def wx_check(first_run=False, dry=False):
         out.append((name, office, body))
         if dry:
             continue
-        subject = f"NWS: {name} - {office}"
-        now = time.monotonic()
-        _wx_sent[:] = [t for t in _wx_sent if now - t < 3600]
-        if len(_wx_sent) >= WX_MAX_PER_HOUR:
+        got = _wx_deliver(fname, f"NWS: {name} - {office}", body, mail_ok)
+        if got == "limit":
             break                               # the rest stay unsent and go out when the hourly limit allows
-        off = not notify_settings()["enabled"].get("nws", True)
-        if off or (mail_ok and notify(subject, body, phone=fname not in _wx_pushed)):
-            if not off:
-                _wx_sent.append(now)
-            else:
-                notify(subject, body)           # only writes "switched off" to the log
-            _wx_pushed.discard(fname)
+        if got == "done":
             done.add(fname)
             save()
-            continue
-        mail_ok = False                         # one mail timeout per pass is enough; the phone may still be reachable
-        if fname not in _wx_pushed:
-            try:
-                if _push_alert(_config(), subject, body):
-                    _wx_pushed.add(fname)
-            except Exception as e:
-                print("push error:", e, flush=True)
+        else:
+            mail_ok = False                     # one mail timeout per pass is enough; the phone may still be reachable
     return out
 
 
@@ -456,6 +624,10 @@ def _wx_loop():
             first = False
         except Exception as e:
             print("weather alert error:", e, flush=True)
+        try:
+            wx_web_check()
+        except Exception as e:
+            print("weather.gov alert error:", type(e).__name__, e, flush=True)
         time.sleep(120)
 
 
