@@ -323,41 +323,86 @@ CHAN_RE = re.compile(r"-M\dC(\d{2})_")
 TS_RE = re.compile(r"(20\d{2})(\d{2})(\d{2})[T_-]?(\d{2})(\d{2})(\d{2})")
 
 
-def gallery(offset=0, limit=60, region=""):
-    """Every image under the data dir, newest capture first. The capture time
-    is parsed from the filename (UTC) and falls back to the file mtime."""
-    base = DATA_DIR.resolve()
-    items = []
-    for root, _dirs, names in os.walk(base):
-        for n in names:
-            if os.path.splitext(n)[1].lower() not in IMAGE_EXT:
+_img_dirs = {}                 # folder -> (its mtime_ns, [(capture time, name, channel)]); a folder is re-read only when it changed
+_img_lock = threading.Lock()
+
+
+def _capture_time(n, fp):
+    """Capture time from the file name (UTC), or the file's mtime."""
+    try:
+        m = ABI_RE.search(n)
+        if m:
+            y, doy, hh, mm, ss = map(int, m.groups())
+            return (datetime.datetime(y, 1, 1, hh, mm, ss, tzinfo=datetime.timezone.utc)
+                    + datetime.timedelta(days=doy - 1)).timestamp()
+        m = TS_RE.search(n)
+        if m:
+            return datetime.datetime(*map(int, m.groups()), tzinfo=datetime.timezone.utc).timestamp()
+    except ValueError:
+        pass
+    return os.stat(fp).st_mtime
+
+
+def _dir_images(d):
+    """-> ([(capture time, name, channel)], [subfolders]) of one folder, remembered until the folder changes."""
+    try:
+        stamp = os.stat(d).st_mtime_ns
+        hit = _img_dirs.get(d)
+        if hit and hit[0] == stamp:
+            return hit[1], hit[2]
+        known = {i[1]: i for i in hit[1]} if hit else {}
+        imgs, subs = [], []
+        with os.scandir(d) as it:
+            for e in it:
+                n = e.name
+                if n.endswith(".TXT"):              # nearly all of the EMWIN folder
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    subs.append(e.path)
+                elif os.path.splitext(n)[1].lower() in IMAGE_EXT:
+                    try:
+                        c = CHAN_RE.search(n)
+                        imgs.append(known.get(n) or (_capture_time(n, e.path), n, sys.intern(c.group(1)) if c else ""))
+                    except OSError:                 # deleted while listing
+                        pass
+    except OSError:
+        _img_dirs.pop(d, None)
+        return [], []
+    if time.time_ns() - stamp > 2_000_000_000:      # still being written: do not trust the stamp yet
+        _img_dirs[d] = (stamp, imgs, subs)
+    return imgs, subs
+
+
+def gallery(offset=0, limit=60, region="", newer=0):
+    """Every image under the data dir, newest capture first. The capture time is parsed from the filename (UTC) and falls
+    back to the file mtime. newer: skip folders that have not changed since then (for the thumbnail warmer)."""
+    base = str(DATA_DIR.resolve())
+    found = []
+    with _img_lock:
+        stack = [base]
+        while stack:
+            d = stack.pop()
+            parts = os.path.relpath(d, base).split(os.sep)
+            if region and len(parts) > 1 and parts[1] != region:
+                continue                            # another view's folder: nothing below it can match
+            if region and parts[0] == "emwin" and region != "emwin":
                 continue
-            fp = os.path.join(root, n)
-            rel = os.path.relpath(fp, base)
-            parts = rel.split(os.sep)
-            reg = parts[1] if len(parts) > 2 else parts[0]
-            if region and reg != region:
+            imgs, subs = _dir_images(d)
+            stack.extend(subs)
+            if not imgs or (newer and os.stat(d).st_mtime < newer):
                 continue
-            t = None
-            try:
-                m = ABI_RE.search(n)
-                if m:
-                    y, doy, hh, mm, ss = map(int, m.groups())
-                    t = (datetime.datetime(y, 1, 1, hh, mm, ss, tzinfo=datetime.timezone.utc)
-                         + datetime.timedelta(days=doy - 1)).timestamp()
-                else:
-                    m = TS_RE.search(n)
-                    if m:
-                        t = datetime.datetime(*map(int, m.groups()),
-                                              tzinfo=datetime.timezone.utc).timestamp()
-            except ValueError:
-                t = None
-            c = CHAN_RE.search(n)
-            items.append({"path": rel, "name": n, "region": reg,
-                          "chan": c.group(1) if c else "",
-                          "t": t if t is not None else os.stat(fp).st_mtime})
-    items.sort(key=lambda i: i["t"], reverse=True)
-    return {"total": len(items), "items": items[offset:offset + limit]}
+            reg = parts[1] if len(parts) > 1 else parts[0]
+            if d == base:
+                found += [(i, d, i[1]) for i in imgs if not region or i[1] == region]
+            elif not region or reg == region:
+                found += [(i, d, reg) for i in imgs]
+        if not region:
+            for gone in [k for k in _img_dirs if not os.path.isdir(k)]:
+                del _img_dirs[gone]
+    found.sort(key=lambda f: f[0][0], reverse=True)
+    items = [{"path": os.path.relpath(os.path.join(d, i[1]), base), "name": i[1], "region": reg, "chan": i[2], "t": i[0]}
+             for i, d, reg in found[offset:offset + limit]]
+    return {"total": len(found), "items": items}
 
 
 _dir_size_cache = {}
@@ -365,10 +410,10 @@ _dir_size_cache = {}
 
 def dir_size(p):
     """Total bytes under p. Streams with os.scandir (rglob/os.walk keep a list of every entry: ~100 MB transient for the ~440k files
-    under data/) and is cached for a minute, because the Health and Storage panels both ask on every refresh."""
+    under data/) and is cached for ten minutes (it takes seconds and barely moves), because the Health and Storage panels both ask on every refresh."""
     key = str(p)
     hit = _dir_size_cache.get(key)
-    if hit and time.time() - hit[0] < 60:
+    if hit and time.time() - hit[0] < 600:
         return hit[1]
     total, stack = 0, [key]
     while stack:
@@ -416,9 +461,10 @@ def thumb(rel, width=360):
 def prewarm_thumbs():
     """Background: render thumbnails for new images before anyone asks, so the gallery and the
     time-lapse never wait on a 5424 px PNG. Rendered views (JPEG) get both sizes; raw scans only the grid size."""
+    swept = 0.0
     while True:
         try:
-            items = gallery(0, 400)["items"]
+            items = gallery(0, 400, newer=time.time() - 2 * 86400)["items"]
             made = 0
             for i, x in enumerate(items):
                 view = x["region"] not in ("fd", "m1", "m2") and x["name"].lower().endswith((".jpg", ".jpeg"))
@@ -436,10 +482,12 @@ def prewarm_thumbs():
                         pass
                 if made >= 80:
                     break
-            cutoff = time.time() - 9 * 86400          # sources are pruned after ~7 days
-            for p in THUMBS.glob("*.jpg"):
-                if p.stat().st_mtime < cutoff:
-                    p.unlink(missing_ok=True)
+            if time.time() - swept > 3600:            # ~35k files to check: hourly is plenty
+                swept = time.time()
+                cutoff = swept - 9 * 86400
+                for p in THUMBS.glob("*.jpg"):
+                    if p.stat().st_mtime < cutoff:
+                        p.unlink(missing_ok=True)
         except Exception as e:                        # never let the warmer die
             print("thumb prewarm:", e, flush=True)
         time.sleep(60)

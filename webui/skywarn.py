@@ -56,10 +56,10 @@ def _rows(cat, hours, office=None):
     p = _p()
     cut = time.time() - hours * 3600
     out = []
-    for r in p._rows():
+    for r in p.rows_of(cat):
         if r["t"] < cut:
             break
-        if r["cat"] == cat and (office is None or r["office"] == office):
+        if (office is None or r["office"] == office):
             out.append(r)
     return out
 

@@ -1,5 +1,5 @@
 # NWS issuing offices whose EMWIN text bulletins are kept (subject to the overall size cap).
-# Everything else is deleted after EMWIN_DAYS. One 4-letter code per line.
+# Everything else is deleted after EMWIN_DAYS; these go after KEPT_TEXT_DAYS, except the FOREVER offices (see prune-data.sh). One 4-letter code per line.
 # Northeast
 KOKX
 KALY

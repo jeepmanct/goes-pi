@@ -52,6 +52,7 @@ ACTIVE_HOURS = 72
 
 _lock = threading.Lock()
 _index = {"t": 0.0, "rows": []}
+_bycat = {"rows": None, "cats": {}}      # rows_of(): the current index split by category
 
 
 def _conf():
@@ -126,17 +127,43 @@ class Row:
         return getattr(self, k, default)
 
 
+def _listing(cut_recv):
+    """Names in the EMWIN folder, without the texts received before cut_recv (UTC, yyyymmddhhmmss). Those are most of the
+    folder, so they are dropped by comparing the stamp in the name, before any set or regex work."""
+    out = set()
+    try:
+        with os.scandir(EMWIN) as it:
+            for e in it:
+                n = e.name
+                i = n.find("_KWIN_") + 6
+                if i > 5 and n[i:i + 14] < cut_recv and n.endswith(".TXT"):
+                    continue
+                out.add(n)
+    except OSError:
+        pass
+    return out
+
+
+def rows_of(cat):
+    """The indexed products of one category, newest first."""
+    rows = _rows()
+    with _lock:
+        if _bycat["rows"] is not rows:
+            d = {}
+            for r in rows:
+                d.setdefault(r.cat, []).append(r)
+            _bycat["rows"], _bycat["cats"] = rows, d
+        return _bycat["cats"].get(cat, [])
+
+
 def _rows():
     """Every product on disk as dicts, newest first. Re-listed at most once a minute; only new names are parsed."""
     with _lock:
         if time.time() - _index["t"] < 60:
             return _index["rows"]
-        try:
-            names = {e.name for e in os.scandir(EMWIN)}
-        except OSError:
-            names = set()
         cut = time.time() - INDEX_DAYS * 86400
         cut_recv = time.strftime("%Y%m%d%H%M%S", time.gmtime(cut))
+        names = _listing(cut_recv)
         for gone in set(_seen) - names:
             del _seen[gone]
         for old in [k for k, r in _seen.items() if r is not None and r.t < cut]:   # aged out of the index window (the file stays on disk)
@@ -164,7 +191,7 @@ def _rows():
                 except ValueError:
                     pass
             _seen[n] = row
-        rows = sorted((r for r in _seen.values() if r), key=lambda r: -r["t"])
+        rows = sorted((r for r in _seen.values() if r), key=lambda r: -r.t)
         _index["t"], _index["rows"] = time.time(), rows
         return rows
 

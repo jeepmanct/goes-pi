@@ -50,10 +50,10 @@ def _newest(cat, site_prefix="", n=1, hours=48):
     p = _products()
     cut = time.time() - hours * 3600
     out = []
-    for r in p._rows():
+    for r in p.rows_of(cat):
         if r["t"] < cut:
             break
-        if r["cat"] == cat and r["site"].startswith(site_prefix):
+        if r["site"].startswith(site_prefix):
             out.append(r)
             if len(out) >= n:
                 break
