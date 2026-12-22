@@ -49,4 +49,9 @@ blocks = stormpage.rain_blocks([{"t": 100000, "qpf_in": 0.43, "pop": 100}, {"t":
 assert blocks == [{"t0": 100000 - 43200, "t1": 100000, "in": 0.43, "pop": 100}]
 d = stormpage.build(now, feed_age=lambda: 3600)             # every other source is down
 assert "CAUTION: no new bulletins" in d["text"] and "SITUATION REPORT - Testville" in d["text"] and d["water"] is None, d["text"]
+stormpage.local_events = lambda now: []
+assert "- None in the bulletins received" in stormpage.build(now)["text"]
+stormpage.local_events = fail                                # unreadable alerts must never be reported as "none"
+text = stormpage.build(now)["text"]
+assert "COULD NOT BE READ" in text and "None in the bulletins" not in text, text
 print("ok")

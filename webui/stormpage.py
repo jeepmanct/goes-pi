@@ -108,7 +108,9 @@ def report(d):
     for a in d["alerts"]:
         span = ("now" if a["begin"] <= now else "from " + _when(a["begin"], now)) + (" until " + _when(a["end"], now) if a["end"] else " until further notice")
         L.append(f"- {a['name']}{' (' + a['area'] + ')' if a['area'] else ''}: {span}")
-    if not d["alerts"]:
+    if not d["alerts_ok"]:
+        L.append("- COULD NOT BE READ: alerts may be in force, check weather.gov")
+    elif not d["alerts"]:
         L.append("- None in the bulletins received")
     k = d["peak"]
     if d["forecast"]:
