@@ -2,7 +2,7 @@
 
 Surface temperature: skin temperature of clear-sky pixels from the 10.3 um (C13) and 12.3 um (C15) channels.
     T = T13 + SPLIT_A * (T13 - T15) + offset
-The offset is tuned by insights.py against the water temperatures NWS offices report for the Jersey shore
+The offset is tuned by insights.py against NOAA's Bridgeport and New Haven water temperature gauges
 (~/goes/sst-bias.json); until it has enough matches it is 0. Cloudy pixels are found from the C13-C15 difference,
 local texture, daytime C02 brightness and night-time C13-C07, and are left out.
 
@@ -34,8 +34,8 @@ RANGE_F = (30.0, 85.0)
 STOPS_F = [(30, (40, 30, 150)), (40, (30, 110, 220)), (48, (40, 190, 230)), (55, (50, 200, 120)), (62, (190, 225, 60)),
            (70, (250, 200, 40)), (78, (240, 120, 30)), (85, (200, 30, 40))]
 
-# NWS coastal observations we can check against: name -> (lat, lon)
-SST_POINTS = {"Sandy Hook": (40.46, -74.00), "Manasquan": (40.10, -74.03), "Atlantic City": (39.35, -74.42)}
+# shore points with a NOAA gauge to check against: name -> (lat, lon)
+SST_POINTS = {"Sandy Hook": (40.46, -74.00), "Atlantic City": (39.35, -74.42)}
 
 
 def k_to_f(k):

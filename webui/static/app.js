@@ -1463,8 +1463,9 @@ async function loadInsights() {
   if (s.latest) h += `<div class="grid"><div class="metric"><div class="l">Long Island Sound</div><div class="v">${Units.t(s.latest.sound_f).toFixed(Units.metric ? 1 : 0)} ${Units.tu()}</div><div class="s">${s.sound_24h ? 'last 24 h: ' + Units.t(s.sound_24h.min).toFixed(Units.metric ? 1 : 0) + '–' + Units.t(s.sound_24h.max).toFixed(Units.metric ? 1 : 0) + ' ' + Units.tu() : ''}${soundNote}</div></div>` +
     Object.entries(s.latest.points || {}).map(([k, v]) => `<div class="metric"><div class="l">${k}</div><div class="v">${Units.t(v).toFixed(Units.metric ? 1 : 0)} ${Units.tu()}</div></div>`).join('') + '</div>';
   h += insImg(im.sst_stratford, 'Clear-sky surface temperature; gray is cloud. Coastal pixels mix land and water, so trust open water most. Full set in Views.');
-  h += `<p class="msg">Checked against NWS water temperatures at the Jersey shore: ${s.pairs ? s.pairs + ' comparisons over ' + s.days + ' day(s), average error ' + (s.mean_error_f > 0 ? '+' : '') + Units.dt(s.mean_error_f) + ' ' + Units.tu() : 'none yet'}. ` +
-    (s.calibrated ? 'Calibration offset applied: ' + (s.offset_k > 0 ? '+' : '') + s.offset_k + ' K.' : 'Calibration starts after 8 comparisons over 3 days. Expect about ±' + (Units.metric ? '1.7 °C' : '3 °F') + '.') + '</p></div>';
+  h += '<p class="msg">' + (s.gauge ? 'NOAA gauges at Bridgeport and New Haven read ' + Units.t(s.gauge.f) + ' ' + Units.tu() + '. ' : '') +
+    (s.pairs && s.typical_error_f != null ? `Calibrated on ${s.pairs} comparisons with those gauges over ${s.days} day(s): correction ${s.offset_k > 0 ? '+' : ''}${s.offset_k} K, typical daily difference ${Units.dt(s.typical_error_f)} ${Units.tu()}.` : 'No recent gauge comparisons.') +
+    ' Expect single readings to be within about ' + (Units.metric ? '1.7 °C' : '3 °F') + '.</p></div>';
   c.push(h);
   // radar
   h = '<div class="card"><h2>Radar near Stratford</h2><div class="grid">';

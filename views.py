@@ -781,8 +781,9 @@ def sst_stats(key, spec, t, raw, clear, geo, off):
 
     for name, (la, lo) in surface.SST_POINTS.items():
         km = 12.0 / 111.0
-        m = ((lat - la) ** 2 + ((lon - lo) * math.cos(math.radians(la))) ** 2 < km ** 2) & water & clear
-        if m.sum() >= 3:
+        sea = ((lat - la) ** 2 + ((lon - lo) * math.cos(math.radians(la))) ** 2 < km ** 2) & water
+        m = sea & clear
+        if m.sum() >= max(3, sea.sum() * 0.5):        # mostly cloudy: the few "clear" pixels left are cloud edges
             rec["points"][name] = round(float(surface.k_to_f(np.median(raw[m]))), 2)
     home = ((lat - HOME[0]) ** 2 + ((lon - HOME[1]) * math.cos(math.radians(HOME[0]))) ** 2) < (25.0 / 111.0) ** 2
     if home.sum() >= 20:

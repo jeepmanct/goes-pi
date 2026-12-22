@@ -253,10 +253,10 @@ images and weather text files.</li>
 views such as New York and the Northeast. The &ldquo;fog&rdquo; view compares two infrared channels at night, where fog and low cloud show up in aqua.
 The &ldquo;cloud tops&rdquo; views colour the infrared channel by cloud-top temperature, so the coldest, highest storm tops stand out in red and magenta.
 The &ldquo;mesoscale&rdquo; view is a small box the satellite aims at active weather and refreshes about once a minute; its location changes as the weather moves.
-The &ldquo;surface temperature&rdquo; views estimate how warm the ground and water are by comparing two infrared channels, wherever the sky is clear (gray is cloud); the water numbers are checked against National Weather Service readings at the Jersey shore and are good to about 3&deg;F.
+The &ldquo;surface temperature&rdquo; views estimate how warm the ground and water are by comparing two infrared channels, wherever the sky is clear (gray is cloud); the water numbers are checked against NOAA water temperature gauges at Bridgeport and New Haven and are good to about 3&deg;F.
 The &ldquo;radar over clouds&rdquo; views lay the National Weather Service radar, which also arrives in the satellite broadcast, over the infrared picture.
 The colour pictures are synthesised from the visible and infrared channels, so greens and blues are an approximation, not a photo.</li>
-<li><b>Number crunching.</b> The <i>Insights</i> tab is worked out from the same data: the Sound&rsquo;s water temperature from the infrared channels (checked against National Weather Service readings at the Jersey shore), cloud cover over Stratford compared with the Bridgeport airport reports, and a running scorecard of how close the National Weather Service point forecasts come to what the airport then measures.</li>
+<li><b>Number crunching.</b> The <i>Insights</i> tab is worked out from the same data: the Sound&rsquo;s water temperature from the infrared channels (checked against NOAA water temperature gauges at Bridgeport and New Haven), cloud cover over Stratford compared with the Bridgeport airport reports, and a running scorecard of how close the National Weather Service point forecasts come to what the airport then measures.</li>
 </ol>
 
 <h2>6. Getting it to you</h2>
@@ -403,7 +403,7 @@ const soundNote=(s.latest&&s.latest.t&&(Date.now()-Date.parse(s.latest.t))>54000
 if(s.latest)h+='<div class="g">'+tile('Long Island Sound',U.t(s.latest.sound_f,1).toFixed(U.m?1:0)+U.tu(),s.sound_24h?'last 24 h: '+U.t(s.sound_24h.min,1).toFixed(U.m?1:0)+'–'+U.t(s.sound_24h.max,1).toFixed(U.m?1:0)+U.tu()+soundNote:soundNote)+
  Object.entries(s.latest.points||{}).map(([k,v])=>tile(k,U.t(v,1).toFixed(U.m?1:0)+U.tu())).join('')+'</div>';
 h+=p1+'<p class="iss">Estimated from two infrared channels where the sky is clear; gray is cloud. Pixels along the coast mix land and water, so open water is the most reliable. '+
- (s.pairs?'Checked against '+s.pairs+' National Weather Service water readings at the Jersey shore: average error '+(s.mean_error_f>0?'+':'')+U.dt(s.mean_error_f)+U.tu()+'. ':'')+'Expect about ±'+(U.m?'1.7°C':'3°F')+'.</p>';
+ (s.gauge?'NOAA gauges at Bridgeport and New Haven read '+U.t(s.gauge.f,1)+U.tu()+'. ':'')+(s.pairs&&s.typical_error_f!=null?'Calibrated on '+s.pairs+' comparisons with those gauges in the last 30 days; the typical daily difference is '+U.dt(s.typical_error_f)+U.tu()+'. ':'')+'Expect single readings to be within about '+(U.m?'1.7°C':'3°F')+'.</p>';
 h+='<h2>Radar near Stratford</h2>';
 const lt=d.latest;h+='<div class="g">'+tile('Right now',lt&&lt.max25!=null?Math.round(lt.max25)+' dBZ':'Dry',lt&&lt.max25!=null?'strongest echo within 25 km':'no echo within 25 km')+
  tile('Last 24 hours',d.wet_frames_24h?Math.round(d.max_dbz_24h)+' dBZ':'Dry',d.wet_frames_24h?d.wet_frames_24h+' of '+d.frames_24h+' radar frames showed rain':(d.frames_24h||0)+' radar frames, no rain')+'</div>'+p2;
@@ -601,7 +601,7 @@ def insights_public():
         d = json.loads(INSIGHTS_FILE.read_text())
     except (OSError, ValueError):
         return {}
-    keep = {"sst": ("latest", "sound_24h", "pairs", "mean_error_f"),
+    keep = {"sst": ("latest", "sound_24h", "pairs", "typical_error_f", "gauge"),
             "radar": ("latest", "frames_24h", "wet_frames_24h", "max_dbz_24h"),
             "clouds": ("scans", "latest", "days", "by_hour", "agreement", "mean_cloud"),
             "forecast": ("headline", "buckets")}

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Numbers derived from everything the Pi gathers, written to ~/goes/insights.json for the panel's Insights tab.
 
-  surface water temperature  checked against the water temperatures NWS Mount Holly reports (TIDACY bulletins);
-                             the median miss becomes the calibration offset in sst-bias.json that views.py applies
+  surface water temperature  checked against NOAA's water temperature gauges at Bridgeport and New Haven (needs
+                             internet; keeps the last calibration without it); the median miss becomes the calibration offset in sst-bias.json that views.py applies
   radar                      NWS Northeast radar mosaic sampled around Stratford (radar-history.jsonl)
   cloud cover                satellite cloud fraction near Stratford per scan (insights-scan.jsonl, written by
                              views.py) compared with what the KBDR METARs say
@@ -22,6 +22,8 @@ import re
 import statistics
 import sys
 import time
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -140,73 +142,117 @@ def wx_kind(d):
 
 # ---- surface temperature ----------------------------------------------------------------------------------------
 
-COAST_RE = re.compile(r"For (?:the )?(.+?) at [^:]+:\s*(.*?)(?=\nFor |\Z)", re.S)
-COAST_STATIONS = {"Sandy Hook": "Sandy Hook", "Manasquan": "Manasquan", "Atlantic City Steel Pier": "Atlantic City"}
+# NOAA CO-OPS gauges with live water temperature. The Sound pair sets the calibration; the shore ones are only a check.
+WATER_API = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
+WATER_STATIONS = {"Bridgeport": "8467150", "New Haven": "8465705", "Sandy Hook": "8531680", "Atlantic City": "8534720"}
+SOUND_GAUGES = ("Bridgeport", "New Haven")
+WATER_CACHE = GOES / "cache" / "water-temps.json"
+CAL_DAYS = 30            # calibrate on this many recent days
+CAL_MIN_DAYS = 5         # with at least this many of them having a clear look at the Sound
+MIN_WATER_F = 28.0       # sea water freezes near 28 F; anything colder is cloud
 
 
-def coastal_obs():
-    """{(local date, point): water temperature F} from the NWS coastal observation bulletins, first report of each day."""
-    out = {}
-    for p in sorted(EMWIN.glob("*TIDACYPA.TXT")):
-        m = re.search(r"_KWIN_(\d{14})_", p.name)
-        if not m:
-            continue
-        t = dt.datetime.strptime(m.group(1), "%Y%m%d%H%M%S").replace(tzinfo=dt.timezone.utc)
-        day = t.astimezone(LOCAL).date().isoformat()
+def fetch_water(station, now):
+    """[[epoch, F]] hourly readings for the last CAL_DAYS days."""
+    day = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y%m%d")
+    q = {"product": "water_temperature", "application": "goes-pi", "station": station, "interval": "h", "units": "english",
+         "time_zone": "gmt", "format": "json", "begin_date": day(now - CAL_DAYS * 86400), "end_date": day(now)}
+    with urllib.request.urlopen(WATER_API + "?" + urllib.parse.urlencode(q), timeout=20) as r:
+        d = json.load(r)
+    out = []
+    for x in d.get("data", []):
         try:
-            text = p.read_text(errors="replace").replace("\r", "")
-        except OSError:
+            out.append([dt.datetime.strptime(x["t"], "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc).timestamp(), float(x["v"])])
+        except (KeyError, ValueError):
             continue
-        for st, body in COAST_RE.findall(text):
-            name = COAST_STATIONS.get(st.strip())
-            w = re.search(r"water temperature was (\d+)", body)
-            if name and w:
-                out.setdefault((day, name), int(w.group(1)))
-    return out
+    return sorted(out)
+
+
+def water_obs(now):
+    """{gauge: [[epoch, F]]}, refreshed hourly. A gauge that cannot be reached keeps its last readings."""
+    try:
+        c = json.loads(WATER_CACHE.read_text())
+    except (OSError, ValueError):
+        c = {"t": 0, "obs": {}}
+    if now - c["t"] < 3000:
+        return c["obs"]
+    for name, station in WATER_STATIONS.items():
+        try:
+            got = fetch_water(station, now)
+        except Exception as e:
+            print(f"water temperature, {name}: {e!r}", file=sys.stderr)
+            continue
+        if got:
+            c["obs"][name] = got
+    c["t"] = now
+    WATER_CACHE.parent.mkdir(exist_ok=True)
+    tmp = WATER_CACHE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(c))
+    tmp.replace(WATER_CACHE)
+    return c["obs"]
+
+
+def gauge_at(series, t):
+    """The reading nearest to time t, or None if there is none within 90 minutes."""
+    i = bisect.bisect(series, [t])
+    near = min(series[max(0, i - 1):i + 1], key=lambda p: abs(p[0] - t), default=None)
+    return near[1] if near and abs(near[0] - t) <= 5400 else None
+
+
+def sst_pairs(scans, obs, now):
+    """One row per day and place: median satellite reading (uncalibrated) and median gauge reading at the same times."""
+    got = {}
+    for r in scans:
+        t = ts(r["t"])
+        if now - t > CAL_DAYS * 86400:
+            continue
+        looks = []
+        if r.get("view") == "sst_stratford" and r.get("sound_f") is not None and (r.get("sound_clear") or 0) >= 0.5:
+            looks.append(("Long Island Sound", r["sound_f"], SOUND_GAUGES))
+        elif r.get("view") == "sst_eastus" and (r.get("clear_home") or 0) >= 0.5:
+            looks += [(n, f, (n,)) for n, f in r.get("points", {}).items() if n in WATER_STATIONS]
+        for name, f, gauges in looks:
+            g = [v for v in (gauge_at(obs.get(x, []), t) for x in gauges) if v is not None]
+            if g and f >= MIN_WATER_F:
+                day = dt.datetime.fromtimestamp(t, dt.timezone.utc).astimezone(LOCAL).date().isoformat()
+                got.setdefault((day, name), []).append((f, statistics.mean(g)))
+    return [{"date": d, "point": n, "obs_f": r1(statistics.median([x[1] for x in v])), "sat_f": r1(statistics.median([x[0] for x in v])), "n": len(v)}
+            for (d, n), v in sorted(got.items()) if len(v) >= 3]
 
 
 def sst_section(scans, now):
-    obs = coastal_obs()
-    by_day = {}
-    for r in scans:
-        if r.get("view") != "sst_eastus":
-            continue
-        day = dt.datetime.fromtimestamp(ts(r["t"]), dt.timezone.utc).astimezone(LOCAL).date().isoformat()
-        for name, f in r.get("points", {}).items():
-            by_day.setdefault((day, name), []).append(f)
-    pairs = {(p["date"], p["point"]): p for p in read_jsonl(SST_PAIRS)}
-    new = []
-    for (day, name), ob in obs.items():
-        sat = by_day.get((day, name), [])
-        if len(sat) >= 3:
-            row = {"date": day, "point": name, "obs_f": ob, "sat_f": round(statistics.mean(sat), 1), "n": len(sat)}
-            if pairs.get((day, name)) != row:
-                pairs[(day, name)] = row
-                new.append(row)
-    if new:
-        SST_PAIRS.write_text("".join(json.dumps(v) + "\n" for v in sorted(pairs.values(), key=lambda p: (p["date"], p["point"]))))
-    rows = sorted(pairs.values(), key=lambda p: (p["date"], p["point"]))[-60:]
-    resid = [p["sat_f"] - p["obs_f"] for p in rows]
-    days = len({p["date"] for p in rows})
-    out = {"pairs": len(rows), "days": days, "mean_error_f": r1(statistics.mean(resid)) if resid else None,
-           "median_error_f": r1(median(resid)), "recent": rows[-9:]}
-    if len(rows) >= 8 and days >= 3:
-        off = max(-3.0, min(3.0, -median(resid) / 1.8))
-        surface.BIAS_FILE.write_text(json.dumps({"offset_k": round(off, 2), "pairs": len(rows), "days": days,
-                                                 "median_error_f": r1(median(resid)), "updated": iso(now)}))
-        out["calibrated"] = True
-        out["offset_k"] = round(off, 2)
-    else:
-        out["calibrated"] = False
-        out["offset_k"] = surface.offset_k()
+    obs = water_obs(now)
+    rows = sst_pairs(scans, obs, now)
+    if rows:
+        SST_PAIRS.write_text("".join(json.dumps(v) + "\n" for v in rows))
+    sound = [p for p in rows if p["point"] == "Long Island Sound"]
+    resid = [p["sat_f"] - p["obs_f"] for p in sound]
+    out = {"pairs": sum(p["n"] for p in sound), "days": len(sound), "recent": rows[-9:]}
+    if len(sound) >= CAL_MIN_DAYS:
+        off = max(-3.0, min(3.0, -statistics.median(resid) / 1.8))
+        surface.BIAS_FILE.write_text(json.dumps({"offset_k": round(off, 2), "pairs": out["pairs"], "days": len(sound),
+                                                 "median_error_f": r1(statistics.median(resid)), "updated": iso(now)}))
+    out["calibrated"] = surface.BIAS_FILE.exists()      # too few clear days: keep the last offset
+    out["offset_k"] = surface.offset_k()
+    if resid:       # what is left after the correction
+        left = [x + out["offset_k"] * 1.8 for x in resid]
+        out["mean_error_f"], out["typical_error_f"] = r1(statistics.mean(left)), r1(statistics.median([abs(x) for x in left]))
+    g = [s[-1] for s in (obs.get(x) for x in SOUND_GAUGES) if s and now - s[-1][0] < 3 * 3600]
+    out["gauge"] = {"f": r1(statistics.mean([x[1] for x in g])), "t": iso(max(x[0] for x in g))} if g else None
     off_f = out["offset_k"] * 1.8
     # A Sound reading is only trusted when at least half the Sound area was clear of cloud. Under cloud the few "clear"
     # pixels are cold cloud edges or tops, which read far below any water temperature (see sound_clear in insights-scan.jsonl).
     lastS = [r for r in scans if r.get("view") == "sst_stratford" and r.get("sound_f") is not None and (r.get("sound_clear") or 0) >= 0.5]
     if lastS:
         r = lastS[-1]
-        # sea points come only from scans with enough clear sky near home; under cloud they keep the last good values
-        pts = next((x.get("points") for x in reversed(scans) if x.get("view") == "sst_eastus" and x.get("points") and (x.get("clear_home") or 0) >= 0.5), {})
+        # shore points: the median of the last 24 hours of clear scans, so one cloud edge cannot set the number
+        seen = {}
+        for x in scans:
+            if x.get("view") == "sst_eastus" and (x.get("clear_home") or 0) >= 0.5 and now - ts(x["t"]) < 86400:
+                for k, v in x.get("points", {}).items():
+                    if k in WATER_STATIONS and v >= MIN_WATER_F:
+                        seen.setdefault(k, []).append(v)
+        pts = {k: statistics.median(v) for k, v in seen.items() if len(v) >= 3}
         out["latest"] = {"t": r["t"], "sound_f": r1(r["sound_f"] + off_f), "sound_clear": r.get("sound_clear"),
                          "points": {k: r1(v + off_f) for k, v in pts.items()}}
         day = [x["sound_f"] + off_f for x in lastS if now - ts(x["t"]) < 86400]
