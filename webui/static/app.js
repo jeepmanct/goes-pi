@@ -5,6 +5,66 @@ const api = async (path, body) => {
   return r.json();
 };
 
+// ---- icons (24 px line set) and chart readout
+const ICON = {
+  weather: '<circle cx="8" cy="8" r="3"/><path d="M8 2v1M2 8h1M3.8 3.8l.7.7M12.2 3.8l-.7.7"/><path d="M9 20h8a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.2 13.6 3.3 3.3 0 0 0 9 20z"/>',
+  forecast: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',
+  insights: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  charts: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>',
+  gallery: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>',
+  skywarn: '<path d="M13 2 5 14h6l-1 8 9-13h-6z"/>',
+  aim: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  signal: '<path d="M2 12h4l3-8 5 16 3-8h5"/>',
+  pi: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  control: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  notify: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 7 9-7"/>',
+  images: '<path d="M3 6h6l2 2h10v11H3z"/>',
+  more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  alert: '<path d="M12 3 2 20h20zM12 10v4M12 17v.1"/>',
+  ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+};
+const icon = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+const tip = document.createElement('div'); tip.id = 'tip';
+const tipX = document.createElement('div'); tipX.id = 'tip-x';
+document.body.append(tip, tipX);
+const tipHide = () => { tip.style.display = tipX.style.display = 'none'; };
+// Remember how a canvas was drawn: redraw it on resize or a light/dark switch, and read values off it on hover or touch.
+// info: {x0, x1, top, bottom, t0, t1, series: [{label, color, pts: [[t, v]]}]}
+function chartReady(cv, redraw, info) {
+  cv._redraw = redraw; cv._info = info;
+  if (cv._hooked) return;
+  cv._hooked = true;
+  cv.addEventListener('pointermove', e => {
+    const c = cv._info; if (!c) return tipHide();
+    const r = cv.getBoundingClientRect(), want = c.t0 + (e.clientX - r.left - c.x0) / (c.x1 - c.x0) * (c.t1 - c.t0);
+    let best = null;
+    const near = s => s.pts.reduce((a, p) => p[1] != null && (!a || Math.abs(p[0] - want) < Math.abs(a[0] - want)) ? p : a, null);
+    const hits = c.series.map(s => [s, near(s)]).filter(h => h[1]);
+    hits.forEach(h => { if (!best || Math.abs(h[1][0] - want) < Math.abs(best - want)) best = h[1][0]; });
+    if (best == null) return tipHide();
+    tip.replaceChildren(Object.assign(document.createElement('div'), {textContent:
+      new Date(best * 1000).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}));
+    hits.filter(h => h[1][0] === best).forEach(([s, p]) => {
+      const d = document.createElement('div'), k = document.createElement('i'), b = document.createElement('b');
+      k.style.background = `var(${s.color})`; b.textContent = +(+p[1]).toFixed(2); d.append(k, (s.label ? s.label + ' ' : ''), b); tip.append(d);
+    });
+    const px = r.left + c.x0 + (best - c.t0) / (c.t1 - c.t0) * (c.x1 - c.x0);
+    tip.style.display = tipX.style.display = 'block';
+    tipX.style.cssText += `;left:${px}px;top:${r.top + c.top}px;height:${c.bottom - c.top}px`;
+    tip.style.left = Math.max(6, Math.min(px + 12, innerWidth - tip.offsetWidth - 6)) + 'px';
+    tip.style.top = Math.max(6, r.top - tip.offsetHeight + c.top - 4) + 'px';
+  });
+  ['pointerleave', 'pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, tipHide));
+}
+addEventListener('scroll', tipHide, {passive: true});
+let redrawTimer = null;
+const redrawCharts = () => { tipHide(); clearTimeout(redrawTimer); redrawTimer = setTimeout(() =>
+  document.querySelectorAll('canvas').forEach(c => { if (c._redraw && c.offsetParent) c._redraw(); }), 150); };
+addEventListener('resize', redrawCharts);
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', redrawCharts);
+
 // ---- units (US / metric), remembered per browser
 const Units = (() => {
   let metric = false;
@@ -47,49 +107,54 @@ function unitsRefresh() {
   if (typeof loadWeather === 'function' && !active) loadWeather();
 }
 {
-  const b = document.createElement('button'); b.id = 'units-btn'; b.className = 'pill'; b.style.cssText = 'margin-left:auto;cursor:pointer;background:none';
+  const b = document.createElement('button'); b.id = 'units-btn'; 
   b.title = 'Switch between US and metric units';
   b.onclick = () => { Units.set(!Units.metric); unitsRefresh(); };
   document.querySelector('header').append(b); b.textContent = Units.metric ? '°C · km/h' : '°F · mph';
 }
 
 // ---- tabs
-// Everyday tabs sit in the bar; the admin ones are in the More menu.
-const TABS = [['weather','Weather'],['forecast','Forecast'],['globe','Views'],['insights','Insights'],['charts','Charts'],['gallery','Gallery']];
-const MORE = [['-','Weather'],['skywarn','Skywarn'],['-','Dish'],['aim','Aim'],['signal','Signal'],['-','System'],['pi','Pi'],['control','Receiver'],['-','Setup'],['notify','Notifications'],['mail','Mail'],['images','Files']];
-TABS.forEach(([id, name]) => {
-  const b = document.createElement('button');
-  b.textContent = name; b.dataset.tab = id;
-  b.onclick = () => show(id);
-  $('#tabs').append(b);
-});
+// Wide screens list everything in the sidebar. Phones get the first four in the bottom bar and the rest in the More sheet.
+const TABS = [['weather','Weather'],['globe','Views'],['forecast','Forecast'],['insights','Insights'],['charts','Charts'],['gallery','Gallery']];
+const BAR = 4;
+const MORE = [['skywarn','Skywarn'],['-','Dish'],['aim','Aim'],['signal','Signal'],['control','Receiver'],['-','System'],['pi','Pi'],['notify','Notifications'],['mail','Mail'],['images','Files']];
 const moreBtn = document.createElement('button');
-moreBtn.textContent = 'More ▾'; moreBtn.id = 'more-btn';
-$('#tabs').append(moreBtn);
 const menu = document.createElement('div'); menu.className = 'menu'; menu.id = 'more-menu';
-MORE.forEach(([id, name]) => {
-  if (id === '-') { const h = document.createElement('div'); h.className = 'menu-h'; h.textContent = name; menu.append(h); return; }
+const closeMenu = () => { menu.classList.remove('open'); moreBtn.setAttribute('aria-expanded', 'false'); };
+function navItem(id, name, box, cls) {
+  if (id === '-') { const h = document.createElement('div'); h.className = 'menu-h'; h.textContent = name; box.append(h); return; }
   const b = document.createElement('button');
-  b.textContent = name; b.dataset.tab = id;
-  b.onclick = () => { menu.classList.remove('open'); show(id); };
-  menu.append(b);
-});
+  b.innerHTML = icon(id) + '<span></span>'; b.lastChild.textContent = name; b.dataset.tab = id;
+  if (cls) b.className = cls;
+  b.onclick = () => { closeMenu(); show(id); scrollTo(0, 0); };
+  box.append(b);
+}
+TABS.forEach(([id, name], i) => navItem(id, name, $('#tabs'), i < BAR ? '' : 'sec'));
+MORE.forEach(([id, name]) => navItem(id, name, $('#tabs'), 'sec'));
+moreBtn.innerHTML = icon('more') + '<span>More</span>'; moreBtn.id = 'more-btn'; moreBtn.setAttribute('aria-expanded', 'false');
+$('#tabs').append(moreBtn);
+[...TABS.slice(BAR), ...MORE].forEach(([id, name]) => navItem(id, name, menu));
 document.body.append(menu);
 moreBtn.onclick = e => {
   e.stopPropagation();
-  if (menu.classList.toggle('open')) {
-    const r = moreBtn.getBoundingClientRect();
-    menu.style.top = r.bottom + 4 + 'px';
-    menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
-  }
+  moreBtn.setAttribute('aria-expanded', String(menu.classList.toggle('open')));
 };
-document.addEventListener('click', () => menu.classList.remove('open'));
+document.addEventListener('click', closeMenu);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  closeMenu();
+  if ($('#lightbox').style.display === 'flex') $('#lb-close').click();
+});
 function show(id) {
   document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === id));
-  document.querySelectorAll('nav button[data-tab], .menu button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
-  const inMore = MORE.find(([k]) => k === id && k !== '-');
+  tipHide();
+  document.querySelectorAll('nav button[data-tab], .menu button').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === id);
+    if (b.dataset.tab === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  const inMore = [...TABS.slice(BAR), ...MORE].find(([k]) => k === id);
   moreBtn.classList.toggle('active', !!inMore);
-  moreBtn.textContent = (inMore ? inMore[1] : 'More') + ' ▾';
+  moreBtn.lastChild.textContent = inMore ? (id === 'notify' ? 'Notify' : inMore[1]) : 'More';
   try { localStorage.tab = id; } catch {}
   if (id === 'control') loadConfig();
   if (id === 'images') loadDir(curPath);
@@ -116,7 +181,8 @@ async function pollStatus() {
     status = await api('/api/status');
     for (const [n, el] of [['goesrecv','#p-recv'],['goesproc','#p-proc']]) {
       const s = status[n];
-      $(el).textContent = `${n}: ${s.running ? (s.external ? 'on (ext)' : 'on') : 'off'}`;
+      $(el).textContent = n + (s.running ? '' : ' off');
+      $(el).title = n + (s.running ? ' is running' + (s.external ? ' (started outside the panel)' : '') : ' is stopped');
       $(el).classList.toggle('on', s.running);
       const up = s.uptime == null ? '' : s.uptime >= 3600 ? ` · up ${Math.floor(s.uptime/3600)} h ${Math.floor(s.uptime%3600/60)} min`
         : s.uptime >= 60 ? ` · up ${Math.floor(s.uptime/60)} min` : ` · up ${Math.round(s.uptime)} s`;
@@ -215,9 +281,9 @@ function render() {
     tone(last);
     clicks(last);
   } else tone(null);
-  chart('#c-vit', [{d: hist.map(h => h.vit), c: 'var(--warn)'}]);
+  chart('#c-vit', [{d: hist.map(h => h.vit), c: 'var(--s2)'}]);
   chart('#c-pkt', [{d: hist.map(h => h.ok), c: 'var(--good)'}, {d: hist.map(h => h.drops), c: 'var(--bad)'}]);
-  chart('#c-freq', [{d: hist.map(h => h.freq), c: 'var(--accent)'}], true);
+  chart('#c-freq', [{d: hist.map(h => h.freq), c: 'var(--s1)'}], true);
 }
 function chart(sel, series, zero) {
   const cv = $(sel), dpr = devicePixelRatio || 1;
@@ -231,7 +297,7 @@ function chart(sel, series, zero) {
   if (!zero) lo = Math.min(lo, 0);
   if (hi === lo) hi = lo + 1;
   const y = v => h - 14 - (v - lo) / (hi - lo) * (h - 24);
-  g.strokeStyle = css.getPropertyValue('--line'); g.fillStyle = css.getPropertyValue('--muted'); g.font = '11px sans-serif';
+  g.strokeStyle = css.getPropertyValue('--line'); g.fillStyle = css.getPropertyValue('--muted'); g.font = '11px system-ui, sans-serif';
   g.beginPath(); g.moveTo(0, y(lo)); g.lineTo(w, y(lo)); g.stroke();
   g.fillText(hi.toFixed(0), 2, 10); g.fillText(lo.toFixed(0), 2, h - 2);
   for (const s of series) {
@@ -255,7 +321,7 @@ function audioCtx() {
 }
 $('#sound').onclick = () => {
   soundOn = !soundOn;
-  $('#sound').textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off';
+  $('#sound').textContent = soundOn ? 'Sound on' : 'Sound off'; $('#sound').setAttribute('aria-pressed', soundOn);
   if (soundOn && !osc) {
     audioCtx();
     osc = actx.createOscillator(); gainNode = actx.createGain(); gainNode.gain.value = 0;
@@ -266,7 +332,7 @@ $('#sound').onclick = () => {
 };
 // Geiger clicks: one tick per decoded packet, spread randomly over the second; drops are lower thumps
 let clicksOn = false, clickBuf = null, lastClickT = 0;
-function showClicks() { $('#clicks').textContent = clicksOn ? '☢ Clicks on' : '☢ Clicks off'; }
+function showClicks() { $('#clicks').textContent = clicksOn ? 'Clicks on' : 'Clicks off'; $('#clicks').setAttribute('aria-pressed', clicksOn); }
 showClicks();
 $('#clicks').onclick = () => {
   clicksOn = !clicksOn;
@@ -397,7 +463,7 @@ async function loadCmp() {
 }
 $('#globe-cmp').onclick = () => {
   cmpOn = !cmpOn;
-  $('#cmp-row').style.display = cmpOn ? '' : 'none';
+  $('#cmp-row').style.display = cmpOn ? '' : 'none'; $('#globe-wrap').classList.toggle('cmp', cmpOn);
   $('#globe-cmp').classList.toggle('ghost', !cmpOn);
   if (cmpOn) {
     const sel = $('#cmp-region');
@@ -457,8 +523,8 @@ function hchart(sel, pts, key, color, fixedLo) {
   const g = cv.getContext('2d'); g.scale(dpr, dpr);
   const css = getComputedStyle(document.documentElement);
   const vals = pts.map(p => p[key]).filter(v => v != null);
-  g.font = '11px sans-serif';
-  if (!vals.length) { g.fillStyle = css.getPropertyValue('--muted'); g.fillText('No data for this period yet', 8, 20); return; }
+  g.font = '11px system-ui, sans-serif';
+  if (!vals.length) { cv._info = null; g.fillStyle = css.getPropertyValue('--muted'); g.fillText('No data for this period yet', 8, 20); return; }
   let lo = fixedLo ?? Math.min(...vals), hi = Math.max(...vals);
   if (hi === lo) hi = lo + 1;
   const t0 = pts[0].t, t1 = Math.max(pts[pts.length - 1].t, t0 + 1), gap = Math.max((t1 - t0) / pts.length * 4, 300);
@@ -468,7 +534,8 @@ function hchart(sel, pts, key, color, fixedLo) {
   g.fillText(hi.toFixed(hi < 10 ? 1 : 0), 2, 12); g.fillText(lo.toFixed(lo < 10 && lo % 1 ? 1 : 0), 2, h - 4);
   const fmt = t => { const d = new Date(t * 1000); return (t1 - t0 > 86400 * 1.5 ? d.toLocaleDateString([], {month: 'short', day: 'numeric'}) + ' ' : '') + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
   g.fillText(fmt(t0), 34, h - 3); const lt = fmt(t1); g.fillText(lt, w - g.measureText(lt).width - 2, h - 3);
-  g.strokeStyle = css.getPropertyValue(color); g.lineWidth = 2; g.beginPath();
+  chartReady(cv, () => hchart(sel, pts, key, color, fixedLo), {x0: 34, x1: w - 6, top: 12, bottom: h - 16, t0, t1, series: [{label: '', color, pts: pts.map(p => [p.t, p[key]])}]});
+  g.strokeStyle = css.getPropertyValue(color); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
   let prev = null;
   for (const p of pts) {
     if (p[key] == null) { prev = null; continue; }
@@ -493,7 +560,7 @@ async function loadOutages() {
 async function loadSignal() {
   loadOutages(); loadSweep();
   const d = await api('/api/history?hours=' + $('#sig-range').value);
-  hchart('#h-vit', d.points, 'vit', '--warn'); hchart('#h-ok', d.points, 'ok', '--good', 0); hchart('#h-gain', d.points, 'gain', '--accent');
+  hchart('#h-vit', d.points, 'vit', '--s2'); hchart('#h-ok', d.points, 'ok', '--s3', 0); hchart('#h-gain', d.points, 'gain', '--s1');
   const st = d.state || {};
   $('#sig-state').textContent = ({locked: '● Locked', lost: '● No signal', stopped: '○ goesrecv stopped'})[st.signal] || '';
   const sy = (status || {}).system;
@@ -600,8 +667,8 @@ function piRender(live) {
     return r; }));
   const tb = document.createElement('table'); tb.style.cssText = 'width:100%;border-collapse:collapse;font-size:14px';
   tb.innerHTML = '<tr style="color:var(--muted);text-align:left"><th>Process</th><th>PID</th><th style="text-align:right">CPU</th><th style="text-align:right">Memory</th></tr>';
-  tb.querySelectorAll('th').forEach(h => h.style.padding = '2px 0 2px 10px');
-  for (const p of live.top) { const tr = tb.insertRow(); [p.name, p.pid, p.cpu.toFixed(1) + '%', fmtBytes(p.rss)].forEach((v, i) => { const c = tr.insertCell(); c.textContent = v; c.style.padding = '2px 0 2px 10px'; if (i > 1) c.style.textAlign = 'right'; }); }
+  tb.querySelectorAll('th').forEach(h => h.style.padding = '7px 0 7px 10px');
+  for (const p of live.top) { const tr = tb.insertRow(); [p.name, p.pid, p.cpu.toFixed(1) + '%', fmtBytes(p.rss)].forEach((v, i) => { const c = tr.insertCell(); c.textContent = v; c.style.padding = '7px 0 7px 10px'; if (i > 1) c.style.textAlign = 'right'; }); }
   $('#pi-top').replaceChildren(tb);
 }
 function piSpecs(sp) {
@@ -610,7 +677,7 @@ function piSpecs(sp) {
     ['OS', sp.os], ['Kernel', sp.kernel], ['Firmware', sp.firmware], ['Boot disk', sp.root_device], ['Hostname', sp.hostname], ['Python', sp.python]];
   $('#pi-specs').replaceChildren(...rows.filter(r => r[1]).map(([k, v]) => { const tr = document.createElement('tr');
     const a = document.createElement('td'), b = document.createElement('td'); a.textContent = k; b.textContent = v;
-    a.style.cssText = 'color:var(--muted);padding:4px 12px 4px 0;white-space:nowrap'; tr.append(a, b); return tr; }));
+    a.style.cssText = 'color:var(--muted);padding:7px 12px 7px 0;white-space:nowrap'; tr.append(a, b); return tr; }));
 }
 let piSpecsDone = false, piStorageAt = 0;
 async function piLive() {
@@ -619,8 +686,8 @@ async function piLive() {
 async function piHistory() {
   try {
     const d = await api('/api/pi/history?hours=' + $('#pi-range').value);
-    hchart('#ph-cpu', d.points, 'cpu', '--accent', 0); hchart('#ph-mem', d.points, 'mem', '--good', 0); hchart('#ph-temp', d.points, 'temp', '--warn');
-    hchart('#ph-net', d.points.map(p => ({t: p.t, kb: p.rx == null ? null : (p.rx + p.tx) / 1000})), 'kb', '--accent', 0);
+    hchart('#ph-cpu', d.points, 'cpu', '--s1', 0); hchart('#ph-mem', d.points, 'mem', '--s3', 0); hchart('#ph-temp', d.points, 'temp', '--s2');
+    hchart('#ph-net', d.points.map(p => ({t: p.t, kb: p.rx == null ? null : (p.rx + p.tx) / 1000})), 'kb', '--s1', 0);
     $('#pi-hist-note').textContent = d.points.length ? '' : 'History starts after the first full minute';
   } catch {}
 }
@@ -697,7 +764,7 @@ async function loadDir(p) {
   $('#dirs').innerHTML = '';
   d.dirs.forEach(x => {
     const el = document.createElement('div'); el.className = 'dir';
-    el.innerHTML = `<span>📁 ${x.name}</span><span class="m">${new Date(x.mtime*1000).toLocaleString()}</span>`;
+    el.innerHTML = `<span>${icon('images')}${x.name}</span><span class="m">${new Date(x.mtime*1000).toLocaleString()}</span>`;
     el.onclick = () => loadDir(x.path); $('#dirs').append(el);
   });
   $('#files').innerHTML = '';
@@ -902,8 +969,8 @@ function lineChart(sel, series, o = {}) {
   const g = cv.getContext('2d'); g.scale(dpr, dpr);
   const css = getComputedStyle(document.documentElement), col = c => css.getPropertyValue(c).trim() || c;
   const all = series.flatMap(s => s.pts.filter(p => p[1] != null));
-  g.font = '11px sans-serif'; g.fillStyle = col('--muted');
-  if (!all.length) { g.fillText('No data yet', 8, 20); return; }
+  g.font = '11px system-ui, sans-serif'; g.fillStyle = col('--muted');
+  if (!all.length) { cv._info = null; g.fillText('No data yet', 8, 20); return; }
   const t0 = Math.min(...all.map(p => p[0])), t1 = Math.max(...all.map(p => p[0]), t0 + 1);
   let lo = o.lo ?? Math.min(...all.map(p => p[1])), hi = o.hi ?? Math.max(...all.map(p => p[1]));
   if (o.lo == null) lo = Math.floor(lo - (hi - lo) * 0.08 - 0.001); if (o.hi == null) hi = Math.ceil(hi + 0.001);
@@ -916,12 +983,14 @@ function lineChart(sel, series, o = {}) {
   g.fillStyle = col('--muted'); g.fillText(fmt(t0), L, h - 3); const lt = fmt(t1); g.fillText(lt, w - g.measureText(lt).width - 4, h - 3);
   const now = Date.now() / 1000;
   if (o.now && now > t0 && now < t1) { g.strokeStyle = col('--muted'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x(now), T); g.lineTo(x(now), h - B); g.stroke(); g.setLineDash([]); }
+  chartReady(cv, () => lineChart(sel, series, o), {x0: L, x1: w - 6, top: T, bottom: h - B, t0, t1, series});
+  g.lineJoin = 'round';
   let lx = L;
   series.forEach(s => {
     g.strokeStyle = col(s.color); g.fillStyle = col(s.color); g.lineWidth = 2; g.beginPath();
     let prev = null;
     s.pts.forEach(p => { if (p[1] == null) { prev = null; return; } prev == null || p[0] - prev > (o.gap || 1e9) ? g.moveTo(x(p[0]), y(p[1])) : g.lineTo(x(p[0]), y(p[1])); prev = p[0]; });
-    g.stroke(); g.fillText(s.label, lx, 11); lx += g.measureText(s.label).width + 14;
+    g.stroke(); g.fillRect(lx, 6, 10, 3); g.fillStyle = col('--text'); g.fillText(s.label, lx + 14, 11); lx += g.measureText(s.label).width + 30;
   });
 }
 const wxHr = t => new Date(t * 1000).toLocaleTimeString([], {hour: 'numeric'});
@@ -932,14 +1001,19 @@ async function loadPointForecast() {
   $('#pf-title').textContent = 'Forecast for ' + r.name.replace(/-/g, ', ');
   $('#pf-note').textContent = 'National Weather Service point forecast, ' + r.issued + '. Every 3 hours for the first days, then every 6.';
   const pts = r.points;
-  lineChart('#pf-temp', [{label: 'Temp ' + Units.tu(), color: '--warn', pts: pts.map(p => [p.t, Units.t(p.temp)])}, {label: 'Dew point', color: '--accent', pts: pts.map(p => [p.t, Units.t(p.dew)])}], {now: true});
-  lineChart('#pf-wind', [{label: 'Wind ' + Units.su(), color: '--good', pts: pts.map(p => [p.t, Units.wmph(p.wind_mph)])}], {now: true, lo: 0});
+  lineChart('#pf-temp', [{label: 'Temp ' + Units.tu(), color: '--s2', pts: pts.map(p => [p.t, Units.t(p.temp)])}, {label: 'Dew point', color: '--s1', pts: pts.map(p => [p.t, Units.t(p.dew)])}], {now: true});
+  lineChart('#pf-wind', [{label: 'Wind ' + Units.su(), color: '--s3', pts: pts.map(p => [p.t, Units.wmph(p.wind_mph)])}], {now: true, lo: 0});
   const tb = $('#pf-table'); tb.innerHTML = '';
   const day = new Intl.DateTimeFormat([], {weekday: 'short'});
   pts.filter(p => p.step_h === 3).slice(0, 10).forEach(p => {
-    const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:10px;padding:4px 0;border-top:1px solid var(--line);font-size:14px';
-    const cells = [day.format(new Date(p.t * 1000)) + ' ' + wxHr(p.t), Units.t(p.temp) + '°', p.sky || '', (p.wind_dir || '') + ' ' + (Units.wmph(p.wind_mph) ?? '') + ' ' + Units.su(), p.pop != null ? 'Rain ' + p.pop + '%' : ''];
-    cells.forEach((c, i) => { const s = document.createElement('span'); s.textContent = c; s.style.flex = i === 2 ? '1.3' : '1'; d.append(s); });
+    const d = document.createElement('div');
+    const cell = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; d.append(e); };
+    const wind = Units.wmph(p.wind_mph);
+    cell('div', day.format(new Date(p.t * 1000)) + ' ' + wxHr(p.t));
+    cell('b', p.temp == null ? '–' : Units.t(p.temp) + '°');
+    cell('div', p.sky || '–');
+    cell('div', wind == null ? '–' : [p.wind_dir, wind, Units.su()].filter(x => x != null && x !== '').join(' '));
+    cell('div', p.pop != null ? 'Rain ' + p.pop + '%' : '', p.pop >= 30 ? 'wet' : '');
     tb.append(d);
   });
 }
@@ -948,9 +1022,9 @@ async function loadWeatherHistory() {
   if (r.error) return;
   const p = r.points, T = (k, f = v => v) => p.map(x => [x.t, f(x[k])]), gap = 3 * 3600;
   $('#wh-tend').textContent = r.tendency ? `Pressure ${r.tendency.text} (${r.tendency.change_inhg > 0 ? '+' : ''}${Units.metric ? (r.tendency.change_inhg * 33.8639).toFixed(1) : r.tendency.change_inhg.toFixed(2)} ${Units.pu()} in 3 hours)` : '';
-  lineChart('#wh-temp', [{label: 'Temp ' + Units.tu(), color: '--warn', pts: T('temp', Units.t)}, {label: 'Dew point', color: '--accent', pts: T('dew', Units.t)}], {gap});
-  lineChart('#wh-press', [{label: 'Pressure ' + Units.pu(), color: '--accent', pts: T('press', Units.p)}], {gap, dec: Units.metric ? 0 : 2});
-  lineChart('#wh-wind', [{label: 'Wind ' + Units.su(), color: '--good', pts: T('wind', Units.wkt)}, {label: 'Gust', color: '--bad', pts: T('gust', Units.wkt)}], {gap, lo: 0});
+  lineChart('#wh-temp', [{label: 'Temp ' + Units.tu(), color: '--s2', pts: T('temp', Units.t)}, {label: 'Dew point', color: '--s1', pts: T('dew', Units.t)}], {gap});
+  lineChart('#wh-press', [{label: 'Pressure ' + Units.pu(), color: '--s1', pts: T('press', Units.p)}], {gap, dec: Units.metric ? 0 : 2});
+  lineChart('#wh-wind', [{label: 'Wind ' + Units.su(), color: '--s3', pts: T('wind', Units.wkt)}, {label: 'Gust', color: '--s2', pts: T('gust', Units.wkt)}], {gap, lo: 0});
 }
 $('#wh-hours').onchange = loadWeatherHistory;
 
@@ -958,6 +1032,8 @@ $('#wh-hours').onchange = loadWeatherHistory;
 let wxOffset = 0, wxReady = false, wxMine = [];
 const wxFmt = t => new Date(t * 1000).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 async function loadWeather() {
+  // these do not need the bulletin index below, which can take several seconds after a restart
+  loadHeroPic(); loadLocal(); loadWinter(); loadTropical(); loadTides(); loadSunset(); loadPointForecast(); loadWeatherHistory();
   if (!wxReady) {
     const s = await api('/api/products/summary');
     if (s.error) { $('#wx-msg').textContent = s.error; return; }
@@ -968,7 +1044,7 @@ async function loadWeather() {
     $('#wx-cat').value = 'AFD'; $('#wx-office').value = wxMine[0] || '';
     wxSearch(true, 5);
   }
-  loadWxAlerts(); loadLocal(); loadWinter(); loadTropical(); loadTides(); loadSunset(); loadPointForecast(); loadWeatherHistory();
+  loadWxAlerts();
 }
 async function loadWxAlerts() {
   const r = await api('/api/alerts/active');
@@ -976,45 +1052,86 @@ async function loadWxAlerts() {
   if (r.error) return;
   const loc = r.local || [], wide = r.alerts.length;
   const c = document.createElement('div');
-  c.className = 'banner ' + (loc.length ? (loc.some(a => a.level === 'W') ? 'bad' : 'warn') : 'good');
-  c.textContent = loc.length ? loc.length + ' alert' + (loc.length > 1 ? 's' : '') + ' for Stratford' : 'No alerts for Stratford';
-  const sm = document.createElement('small');
-  sm.textContent = (loc.length ? loc.map(a => `${a.name}${a.ends ? ' until ' + wxFmt(a.ends) : ''}`).join(' · ') + '. ' : 'Nothing in force for Fairfield County or the western Sound. ')
-    + (wide ? wide + ' more in the wider region (' + wxMine.join(', ') + ').' : '');
-  c.append(sm); box.append(c);
+  c.className = 'banner alerts ' + (loc.length ? (loc.some(a => a.level === 'W') ? 'bad' : 'warn') : 'good');
+  c.innerHTML = icon(loc.length ? 'alert' : 'ok');
+  const tx = document.createElement('div'), sm = document.createElement('small');
+  tx.append(loc.length ? loc.length + ' alert' + (loc.length > 1 ? 's' : '') + ' for Stratford' : 'No alerts for Stratford');
+  if (loc.length) {
+    const ul = document.createElement('ul');
+    loc.forEach(a => { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = a.name; li.append(b, a.ends ? ' until ' + wxFmt(a.ends) : ''); ul.append(li); });
+    tx.append(ul);
+  }
+  sm.textContent = (loc.length ? '' : 'Nothing in force for Fairfield County or the western Sound. ')
+    + (wide ? wide + (loc.length ? ' more' : '') + ' in the wider region (' + wxMine.join(', ') + ').' : '');
+  if (sm.textContent) tx.append(sm);
+  c.append(tx); box.append(c);
 }
-function locBlock(title, rows, note) {
-  const d = document.createElement('div'); d.style.marginTop = '14px';
-  const h = document.createElement('div'); h.style.fontWeight = '700'; h.textContent = title; d.append(h);
-  if (note) { const n = document.createElement('div'); n.className = 'msg'; n.style.margin = '2px 0 6px'; n.textContent = note; d.append(n); }
+function locBlock(title, rows, note, kv) {
+  const d = document.createElement('div'); d.className = 'blk' + (kv ? ' kv' : '');
+  if (title) { const h = document.createElement('div'); h.className = 'h'; h.textContent = title; d.append(h); }
+  if (note) { const n = document.createElement('div'); n.className = 'msg'; n.textContent = note; d.append(n); }
   rows.forEach(([a, b]) => {
-    const r = document.createElement('div'); r.style.cssText = 'margin:4px 0';
-    if (b === undefined) r.textContent = a; else { const s = document.createElement('b'); s.textContent = a + ' '; r.append(s, document.createTextNode(b)); }
+    const r = document.createElement('div'); r.className = 'p';
+    if (b === undefined) { r.textContent = a; r.classList.add('head'); }
+    else { const s = document.createElement('b'), t = document.createElement('span'); s.textContent = a + ' '; t.textContent = b; r.append(s, t); }
     d.append(r);
   });
   return d;
 }
+function locCard(title, inner, folded) {
+  const c = document.createElement(folded ? 'details' : 'div'), h = document.createElement(folded ? 'summary' : 'h2');
+  c.className = 'card'; h.textContent = title; c.append(h, inner); return c;
+}
+// newest Northeast picture; reads one day folder, because the gallery call walks every stored image
+async function loadHeroPic() {
+  const box = $('#loc-pic');
+  try {
+    const days = await api('/api/files?path=goes19/northeast');
+    for (const day of (days.dirs || []).slice(0, 2)) {
+      const f = ((await api('/api/files?path=' + encodeURIComponent(day.path))).files || []).find(x => x.image);
+      if (!f) continue;
+      const m = f.name.match(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/);
+      const t = m ? Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5]) / 1000 : f.mtime;
+      box.children[0].src = '/thumb/' + f.path.split('/').map(encodeURIComponent).join('/') + '?w=720';
+      box.children[1].textContent = 'Satellite, ' + wxFmt(t);
+      box.classList.add('on'); return;
+    }
+  } catch {}
+  box.classList.remove('on');
+}
+$('#loc-pic').onclick = () => { $('#globe-region').value = 'northeast'; show('globe'); scrollTo(0, 0); };
 async function loadLocal() {
   const r = await api('/api/local'); const body = $('#loc-body'); body.innerHTML = '';
   if (r.error) { $('#loc-now').textContent = r.error; return; }
   $('#loc-title').textContent = r.place;
   const n = r.now;
-  $('#loc-now').textContent = n ? (n.temp_f != null ? Units.t(n.temp_f) + Units.tu() + '  ' : '') + (n.wx.length ? n.wx[0] : (n.sky.length ? n.sky[n.sky.length - 1].cover : '')) : 'No recent observation';
-  $('#loc-now2').textContent = n ? 'Bridgeport airport (KBDR), ' + wxFmt(n.t) + ' · ' + Units.text(n.summary) + (n.pressure_inhg ? ' · ' + (Units.metric ? Units.p(n.pressure_inhg).toFixed(1) : n.pressure_inhg.toFixed(2)) + ' ' + Units.pu() : '') : '';
-  if (r.forecast) body.append(locBlock(r.forecast.name + ' forecast', r.forecast.periods.slice(0, 6).map(x => x.map(Units.text)), r.forecast.issued));
-  if (r.marine) body.append(locBlock('Long Island Sound (west of New Haven)', (r.marine.headlines || []).map(h => [Units.text(h)]).concat(r.marine.periods.slice(0, 5).map(x => x.map(Units.text))), r.marine.issued));
-  if (r.taf) { const d = locBlock('Airport forecast (TAF) for Bridgeport', [], wxFmt(r.taf.t)); const pre = document.createElement('pre'); pre.textContent = r.taf.text; d.append(pre); body.append(d); }
+  const now = $('#loc-now'), facts = $('#loc-facts'); now.replaceChildren(); facts.replaceChildren();
+  const add = (box, tag, text) => { const e = document.createElement(tag); e.textContent = text; box.append(e); };
+  if (n) {
+    if (n.temp_f != null) add(now, 'b', Units.t(n.temp_f) + '°');
+    add(now, 'span', n.wx.length ? n.wx[0] : (n.sky.length ? n.sky[n.sky.length - 1].cover : ''));
+    const fact = (k, v) => { const d = document.createElement('div'); add(d, 'dt', k); add(d, 'dd', v); facts.append(d); };
+    const pt = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+    if (n.wind_kt != null) fact('Wind', n.wind_kt === 0 ? 'Calm' : (typeof n.wind_dir === 'number' ? pt[Math.round(n.wind_dir / 22.5) % 16] + ' ' : '') + Units.wkt(n.wind_kt) + ' ' + Units.su() + (n.gust_kt ? ', gusts ' + Units.wkt(n.gust_kt) : ''));
+    if (n.dew_f != null) fact('Dew point', Units.t(n.dew_f) + Units.tu());
+    if (n.pressure_inhg) fact('Pressure', (Units.metric ? Units.p(n.pressure_inhg).toFixed(1) : n.pressure_inhg.toFixed(2)) + ' ' + Units.pu());
+    if (n.vis_mi != null) fact('Visibility', Units.d(n.vis_mi) + ' ' + Units.du());
+  } else add(now, 'span', 'No recent observation');
+  $('#loc-now2').textContent = n ? 'Bridgeport airport (KBDR), ' + wxFmt(n.t) : '';
+  if (r.forecast) body.append(locCard(r.forecast.name + ' forecast', locBlock('', r.forecast.periods.slice(0, 6).map(x => x.map(Units.text)), 'Issued ' + r.forecast.issued)));
+  if (r.marine) body.append(locCard('Long Island Sound (west of New Haven)', locBlock('', (r.marine.headlines || []).map(h => [Units.text(h)]).concat(r.marine.periods.slice(0, 5).map(x => x.map(Units.text))), 'Issued ' + r.marine.issued)));
+  if (r.taf) { const d = locBlock('', [], wxFmt(r.taf.t)); const pre = document.createElement('pre'); pre.textContent = r.taf.text; d.append(pre); body.append(locCard('Airport forecast (TAF) for Bridgeport', d, true)); }
   const sp = r.space;
   if (sp && (sp.alert || sp.sunspot != null)) {
     const rows = [];
     if (sp.alert) rows.push([sp.alert.text + ',', wxFmt(sp.alert.t) + (sp.alert.aurora ? '. ' + sp.alert.aurora : '')]);
     if (sp.sunspot != null) rows.push(['Sunspot number', sp.sunspot + ' · 10.7 cm flux ' + sp.flux]);
-    body.append(locBlock('Space weather', rows, 'Aurora is only likely in Connecticut at a K-index of 7 or more.'));
+    body.append(locCard('Space weather', locBlock('', rows, 'Aurora is only likely in Connecticut at a K-index of 7 or more.'), !sp.alert));
   }
 }
 // quiet winter/tropics cards sit lower on the Weather tab; they move to the top when there is something to act on
 function placeCard(card, active) {
-  if (active) $('#loc-card').before(card); else $('#wh-card').before(card);
+  if (active) $('#loc-card').before(card); else $('#wx-col').append(card);
 }
 async function loadTropical() {
   const card = $('#trop-card'), r = await api('/api/tropical');
@@ -1073,7 +1190,7 @@ async function loadTides() {
   if (r.wind) bits.push('wind ' + r.wind.dir + ' ' + Units.wmph(Math.round(r.wind.mph)) + (r.wind.gust_mph ? ' gust ' + Units.wmph(Math.round(r.wind.gust_mph)) : '') + ' ' + Units.su());
   $('#tide-now2').textContent = 'Bridgeport harbor · ' + bits.join(' · ') + (r.stale ? ' · (data may be out of date)' : '');
   // chart: observed vs predicted, -12 h to +36 h
-  const t0 = nowS - 12 * 3600, t1 = nowS + 36 * 3600, W = 600, H = 150, L = 34, B = 18;
+  const t0 = nowS - 12 * 3600, t1 = nowS + 36 * 3600, W = $('#tide-chart').clientWidth || 600, H = 170, L = 34, B = 18;
   const pts = r.predicted.filter(p => p[0] >= t0 && p[0] <= t1 && p[1] != null);
   const wl = r.flood && r.flood.watch, lo = Math.min(...pts.map(p => p[1]), -1), hi = Math.max(...pts.map(p => p[1]), 9, wl ? wl + 0.7 : 0);
   const X = t => L + (t - t0) / (t1 - t0) * (W - L - 4), Y = v => 6 + (hi - v) / (hi - lo) * (H - B - 6);
@@ -1084,10 +1201,10 @@ async function loadTides() {
   const cs = getComputedStyle(document.documentElement), fg = cs.getPropertyValue('--muted').trim() || '#888', ac = cs.getPropertyValue('--accent').trim() || '#2a7ae2';
   $('#tide-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin-top:8px" role="img" aria-label="Tide height forecast">
     <line x1="${L}" x2="${W - 4}" y1="${Y(0)}" y2="${Y(0)}" stroke="${fg}" stroke-opacity=".3" stroke-dasharray="3 3"/>
-    <text x="${L - 4}" y="${Y(0) + 4}" font-size="10" text-anchor="end" fill="${fg}">0</text>
-    <text x="${L - 4}" y="${Y(Math.round(hi - 1)) + 4}" font-size="10" text-anchor="end" fill="${fg}">${Units.metric ? (Math.round(hi - 1) * .3048).toFixed(1) : Math.round(hi - 1)}</text>
-    ${ticks.map(d => `<text x="${X(d)}" y="${H - 4}" font-size="10" text-anchor="middle" fill="${fg}">${new Date(d * 1000).getHours() === 0 ? day(d) : clock(d).replace(':00', '')}</text>`).join('')}
-    ${wl ? `<line x1="${L}" x2="${W - 4}" y1="${Y(wl)}" y2="${Y(wl)}" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 3"/><text x="${W - 6}" y="${Y(wl) - 3}" font-size="10" text-anchor="end" fill="var(--warn)">flood statements start here</text>` : ''}
+    <text x="${L - 4}" y="${Y(0) + 4}" font-size="11" text-anchor="end" fill="${fg}">0</text>
+    <text x="${L - 4}" y="${Y(Math.round(hi - 1)) + 4}" font-size="11" text-anchor="end" fill="${fg}">${Units.metric ? (Math.round(hi - 1) * .3048).toFixed(1) : Math.round(hi - 1)}</text>
+    ${ticks.map(d => `<text x="${X(d)}" y="${H - 4}" font-size="11" text-anchor="middle" fill="${fg}">${new Date(d * 1000).getHours() === 0 ? day(d) : clock(d).replace(':00', '')}</text>`).join('')}
+    ${wl ? `<line x1="${L}" x2="${W - 4}" y1="${Y(wl)}" y2="${Y(wl)}" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 3"/><text x="${W - 6}" y="${Y(wl) - 3}" font-size="11" text-anchor="end" fill="var(--warn)">flood statements start here</text>` : ''}
     <path d="${path(pts)}" fill="none" stroke="${ac}" stroke-width="2"/>
     <path d="${path(obs)}" fill="none" stroke="${fg}" stroke-width="1.5" stroke-opacity=".8"/>
     <line x1="${X(nowS)}" x2="${X(nowS)}" y1="4" y2="${H - B}" stroke="${fg}" stroke-opacity=".5"/>
@@ -1097,7 +1214,7 @@ async function loadTides() {
   h.append(locBlock('High and low tides', r.hilo.filter(x => x.t > nowS - 1800).slice(0, 8).map(x => {
     const e = est[x.t], extra = e && e.category ? ' → about ' + ft(e.estimated) + ', flooding possible (' + e.category + ')' : e && Math.abs(e.estimated - x.v) >= 0.3 ? ' → about ' + ft(e.estimated) : '';
     return [(x.type === 'H' ? 'High ' : 'Low ') + day(x.t) + ' ' + clock(x.t), ft(x.v) + extra];
-  }), 'The “about” figure adds the water’s current offset from the prediction (storm surge), fading over a day. It is an estimate.'));
+  }), 'The “about” figure adds the water’s current offset from the prediction (storm surge), fading over a day. It is an estimate.', true));
 }
 async function wxSearch(reset, first = 40) {
   if (reset) { wxOffset = 0; $('#wx-list').innerHTML = ''; }
@@ -1241,8 +1358,8 @@ async function loadNotify() {
   if (r.error) { $('#nt-msg').textContent = r.error; return; }
   const box = $('#nt-list'); box.innerHTML = '';
   r.categories.forEach(c => {
-    const row = document.createElement('label'); row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)';
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.cat = c.id; cb.checked = !!r.settings.enabled[c.id]; cb.style.cssText = 'width:auto;margin-top:4px';
+    const row = document.createElement('label'); row.className = 'sw';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.cat = c.id; cb.checked = !!r.settings.enabled[c.id];
     const t = document.createElement('div'); const b = document.createElement('div'); b.style.fontWeight = '600'; b.textContent = c.label;
     const d = document.createElement('div'); d.className = 'msg'; d.style.margin = '0'; d.textContent = c.desc; t.append(b, d); row.append(cb, t); box.append(row);
   });
@@ -1326,11 +1443,11 @@ setInterval(whenVisible(pollStats), 2000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollStatus(); pollStats(); } });
 
 // ---- insights: numbers worked out from the satellite, radar, forecasts and signal log
-const insT = (rows, head) => '<table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="color:var(--muted);text-align:left">' +
-  head.map((h, i) => `<th style="padding:2px 8px 2px 0;${i ? 'text-align:right' : ''}">${h}</th>`).join('') + '</tr>' +
-  rows.map(r => '<tr>' + r.map((c, i) => `<td style="padding:2px 8px 2px 0;${i ? 'text-align:right' : ''}">${c == null ? '–' : c}</td>`).join('') + '</tr>').join('') + '</table>';
+const insT = (rows, head) => '<div class="tw"><table><tr>' +
+  head.map((h, i) => `<th style="padding:7px 10px 7px 0;${i ? 'text-align:right' : ''}">${h}</th>`).join('') + '</tr>' +
+  rows.map(r => '<tr>' + r.map((c, i) => `<td style="padding:7px 10px 7px 0;${i ? 'text-align:right' : ''}">${c == null ? '–' : c}</td>`).join('') + '</tr>').join('') + '</table></div>';
 const insBars = (items, max, fmt) => items.map(([l, v]) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px"><span style="width:70px;color:var(--muted)">${l}</span>` +
-  `<span style="flex:1;background:var(--bg);border-radius:4px;height:10px"><span style="display:block;height:10px;border-radius:4px;background:var(--accent);width:${Math.max(1, Math.min(100, 100 * v / max))}%"></span></span><span style="width:60px;text-align:right">${fmt(v)}</span></div>`).join('');
+  `<span style="flex:1;background:var(--raise);border-radius:4px;height:10px"><span style="display:block;height:10px;border-radius:4px;background:var(--accent);width:${Math.max(1, Math.min(100, 100 * v / max))}%"></span></span><span style="width:60px;text-align:right">${fmt(v)}</span></div>`).join('');
 const insAgo = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 90 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
 const insImg = (p, cap) => p ? `<a href="/file/${p}" target="_self"><img src="/thumb/${p}?w=720" style="width:100%;border-radius:8px;display:block" loading="lazy"></a><div class="msg">${cap}</div>` : '<p class="msg">No picture yet.</p>';
 async function loadInsights() {
@@ -1362,8 +1479,8 @@ async function loadInsights() {
     h += `<div class="grid"><div class="metric"><div class="l">Now</div><div class="v">${cl.latest.cloud}%</div><div class="s">${insAgo(cl.latest.t)}</div></div>` +
       `<div class="metric"><div class="l">Average</div><div class="v">${cl.mean_cloud}%</div><div class="s">${cl.days.length} day(s), ${cl.clear_days} clear, ${cl.cloudy_days} cloudy</div></div>` +
       `<div class="metric"><div class="l">Agrees with airport</div><div class="v">${cl.agreement.pct == null ? '–' : cl.agreement.pct + '%'}</div><div class="s">${cl.agreement.n} comparisons with KBDR</div></div></div>`;
-    h += '<h2 style="margin-top:12px">By day</h2>' + insBars(cl.days.slice(-14).map(x => [x.date.slice(5), x.cloud]), 100, v => v + '%');
-    h += '<h2 style="margin-top:12px">By hour of day (local)</h2>' + insBars(cl.by_hour.map(x => [x.hour + ':00', x.cloud]), 100, v => v + '%');
+    h += '<h2 class="sub">By day</h2>' + insBars(cl.days.slice(-14).map(x => [x.date.slice(5), x.cloud]), 100, v => v + '%');
+    h += '<h2 class="sub">By hour of day (local)</h2>' + insBars(cl.by_hour.map(x => [x.hour + ':00', x.cloud]), 100, v => v + '%');
     h += '<p class="msg">The satellite also sees high thin cloud that the airport sensor cannot, so some disagreement is normal. History began ' + new Date(cl.first).toLocaleDateString() + '.</p>';
   } else h += '<p class="msg">Collecting.</p>';
   c.push(h + '</div>');
@@ -1391,7 +1508,7 @@ async function loadInsights() {
     h += `<p class="msg" style="margin-top:0">${di.minutes} minutes over ${di.days} day(s). Viterbi errors: lower is better.</p>` +
       insT(di.categories.map(x => [x.name, x.minutes, x.vit, x.delta == null ? null : (x.delta > 0 ? '+' : '') + x.delta, x.locked_pct + '%']), ['Weather', 'Minutes', 'Errors', 'vs clear', 'Locked']);
     if (di.categories.length < 2) h += '<p class="msg">Only clear weather so far. Rain, snow and cloudy days will fill in the comparison.</p>';
-    h += '<h2 style="margin-top:12px">Sun near the dish</h2>' + insT(di.sun.map(x => [x.name, x.minutes, x.vit, x.locked_pct + '%']), ['Sun from dish axis', 'Minutes', 'Errors', 'Locked']);
+    h += '<h2 class="sub">Sun near the dish</h2>' + insT(di.sun.map(x => [x.name, x.minutes, x.vit, x.locked_pct + '%']), ['Sun from dish axis', 'Minutes', 'Errors', 'Locked']);
     h += '<p class="msg">The sun is a strong radio noise source. If errors rise when it is within a few degrees of the dish axis, that is the cause, not the weather.</p>';
   } else h += '<p class="msg">Collecting.</p>';
   c.push(h + '</div>');

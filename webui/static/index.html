@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GOES Control</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.png">
@@ -10,23 +10,26 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GOES">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="/icon.png">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1220">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef2f8">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 <header>
-  <h1>GOES-19</h1>
-  <span class="pill" id="p-recv">goesrecv: …</span>
-  <span class="pill" id="p-proc">goesproc: …</span>
+  <h1><img src="/icon.png" alt="">GOES-19</h1>
+  <span class="pill" id="p-recv">goesrecv</span>
+  <span class="pill" id="p-proc">goesproc</span>
 </header>
-<nav id="tabs"></nav>
+<nav id="tabs" aria-label="Sections"></nav>
 <main>
 
 <section id="aim">
   <div class="banner" id="banner">No data<small>Start goesrecv to begin</small></div>
   <div class="card row">
     <button class="b go" id="aim-toggle">Start goesrecv</button>
-    <button class="b ghost" id="sound">🔇 Sound off</button>
-    <button class="b ghost" id="clicks" style="padding:4px 8px;font-size:.8em">☢ Clicks off</button>
+    <button class="b ghost" id="sound">Sound off</button>
+    <button class="b ghost" id="clicks">Clicks off</button>
     <span class="row ml-auto">
       Tuner gain <button class="b ghost" id="gain-dn">−</button>
       <b id="gain-val" style="min-width:32px;text-align:center">–</b>
@@ -55,7 +58,7 @@
 </section>
 
 <section id="signal">
-  <div class="card row">
+  <div class="toolbar">
     <select class="w-auto" id="sig-range">
       <option value="6">Last 6 hours</option>
       <option value="24" selected>Last 24 hours</option>
@@ -106,7 +109,7 @@
   <div class="card"><h2>Storage</h2><div id="pi-disks"></div><p class="msg" id="pi-data"></p></div>
   <div class="card"><h2>Network</h2><div id="pi-net"></div></div>
   <div class="card"><h2>Busiest processes</h2><div id="pi-top"></div></div>
-  <div class="card row">
+  <div class="toolbar">
     <select class="w-auto" id="pi-range">
       <option value="1">Last hour</option>
       <option value="6">Last 6 hours</option>
@@ -186,7 +189,7 @@
 </section>
 
 <section id="globe">
-  <div class="card row">
+  <div class="toolbar">
     <select class="w-auto" id="globe-region">
       <option value="northeast">Northeast US</option>
       <option value="eastus">East Coast US</option>
@@ -236,18 +239,19 @@
     <select class="w-auto" id="globe-range">
       <option value="1">Last hour</option>
       <option value="6">Last 6 hours</option>
-      <option value="24">Last 24 hours</option>
+      <option value="24" selected>Last 24 hours</option>
       <option value="72">Last 3 days</option>
       <option value="0">All</option>
     </select>
   </div>
-  <div class="card">
+  <div class="card stage">
     <div id="globe-wrap" style="position:relative">
       <img id="globe-img" alt="GOES-19 view">
-      <img id="cmp-img" alt="" style="display:none;position:absolute;left:0;top:0;width:100%;height:100%;border-radius:8px;pointer-events:none">
+      <img id="cmp-img" alt="" style="display:none;position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none">
       <div id="cmp-line" style="display:none;position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px #000;pointer-events:none"></div>
     </div>
-    <div class="row" id="cmp-row" style="display:none;margin-top:10px">
+    <div class="in">
+    <div class="row" id="cmp-row" style="display:none;margin-bottom:10px">
       <select id="cmp-region" style="width:auto;max-width:100%"></select>
       <input type="range" id="cmp-pos" min="0" max="100" value="50" style="flex:1;min-width:140px">
     </div>
@@ -260,11 +264,12 @@
       <span class="msg" id="globe-time"></span>
     </div>
     <p class="msg" id="globe-msg"></p>
+    </div>
   </div>
 </section>
 
 <section id="gallery">
-  <div class="card row">
+  <div class="toolbar">
     <select class="w-auto" id="gal-region"><option value="">All regions</option></select>
     <span class="msg ml-auto" id="gal-count"></span>
   </div>
@@ -291,41 +296,49 @@
 
 <section id="weather">
   <div id="wx-alerts"></div>
-  <div class="card" id="loc-card">
-    <h2 id="loc-title">Stratford, CT</h2>
-    <div id="loc-now" style="font-size:20px;font-weight:600"></div>
-    <div class="msg" id="loc-now2"></div>
-    <div id="loc-body"></div>
+  <div class="card hero" id="loc-card">
+    <div class="hero-t">
+      <h2 id="loc-title">Stratford, CT</h2>
+      <div class="hero-now" id="loc-now"></div>
+      <dl class="facts" id="loc-facts"></dl>
+      <div class="msg" id="loc-now2">Loading…</div>
+    </div>
+    <button class="hero-p" id="loc-pic" aria-label="Open the Northeast satellite view"><img alt=""><span></span></button>
   </div>
+  <div class="cols">
+  <div id="wx-col">
   <div class="card" id="pf-card" style="display:none">
     <h2 id="pf-title">Forecast for Bridgeport</h2>
     <canvas id="pf-temp"></canvas>
     <canvas class="spark" id="pf-wind"></canvas>
-    <div class="mt8" id="pf-table"></div>
+    <div class="strip" id="pf-table"></div>
     <p class="msg" id="pf-note"></p>
   </div>
   <div class="card" id="sunset-card" style="display:none">
     <h2>Sunset glow</h2>
-    <div id="sunset-now" style="font-size:20px;font-weight:600"></div>
+    <div id="sunset-now" class="lead"></div>
     <div class="msg" id="sunset-why"></div>
     <div class="msg" id="sunset-note">A satellite-only guess from the cloud to the west. High cloud over part of the sky lights up; low cloud at the horizon blocks it.</div>
   </div>
   <div class="card" id="tide-card" style="display:none">
     <h2>Tides &amp; water</h2>
-    <div id="tide-now" style="font-size:20px;font-weight:600"></div>
+    <div id="tide-now" class="lead"></div>
     <div class="msg" id="tide-now2"></div>
     <div id="tide-chart"></div>
     <div id="tide-hilo"></div>
   </div>
   <div class="card" id="winter-card" style="display:none">
     <h2>Winter weather</h2>
-    <div id="winter-head" style="font-size:20px;font-weight:600"></div>
+    <div id="winter-head" class="lead"></div>
     <div id="winter-body"></div>
   </div>
   <div class="card" id="trop-card" style="display:none">
     <h2>Atlantic tropics</h2>
-    <div id="trop-head" style="font-size:20px;font-weight:600"></div>
+    <div id="trop-head" class="lead"></div>
     <div id="trop-body"></div>
+  </div>
+  </div>
+  <div id="loc-body"></div>
   </div>
   <div class="card" id="wh-card">
     <div class="row" style="justify-content:space-between"><h2 class="m0">Recent weather at Bridgeport airport</h2>
@@ -336,6 +349,7 @@
     <canvas class="spark" id="wh-wind"></canvas>
   </div>
   <div class="card">
+    <h2>Weather bulletins</h2>
     <div class="row">
       <select class="w-auto" id="wx-cat"><option value="">All products</option></select>
       <select class="w-auto" id="wx-office"><option value="">All offices</option></select>

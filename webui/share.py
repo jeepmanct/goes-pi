@@ -276,66 +276,82 @@ the trip up, down and around.</li>
 
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="%BASE%manifest.webmanifest"><link rel="apple-touch-icon" href="%BASE%icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GOES">
-<meta name="theme-color" content="#0e1828"><title>GOES-19 Satellite</title><style>
-:root{color-scheme:light dark;--bg:#fff;--fg:#14202e;--mut:#667;--card:#f1f4f8;--acc:#1f6feb}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1828;--fg:#e6edf5;--mut:#98a6b8;--card:#17253a;--acc:#58a6ff}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
-main{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:20px;margin:0 0 4px}p{color:var(--mut);margin:0 0 12px;font-size:14px}
-.card{background:var(--card);border-radius:10px;padding:10px}select,button,a.b{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #8884;background:var(--bg);color:var(--fg);text-decoration:none}
-img{width:100%;display:block;border-radius:8px;background:#000;margin-top:10px}
-#bar{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
-input[type=range]{flex:1 1 120px;min-width:0}#t{font-variant-numeric:tabular-nums;margin-left:auto;white-space:nowrap;font-size:14px}
-#tabs{display:flex;gap:8px;margin-bottom:10px}#tabs .on{background:var(--acc);color:#fff;border-color:var(--acc)}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
-#grid div{cursor:pointer;background:var(--bg);border-radius:8px;overflow:hidden;font-size:12px;line-height:1.35}
-#grid img{margin:0;border-radius:0;aspect-ratio:1;object-fit:cover}#grid span{display:block;padding:6px 8px}
-#lb{position:fixed;inset:0;background:#000d;z-index:9;overflow:auto;text-align:center;padding:12px;box-sizing:border-box}
-#lb img{max-width:100%;max-height:80vh;width:auto;display:inline-block}#lb div{margin-top:10px}
-@media(min-width:900px){#im{max-height:78vh;object-fit:contain}#grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
-button,a.b,select{cursor:pointer;min-height:40px}
-#how h2{font-size:18px;margin:18px 0 4px}#how h2:first-child{margin-top:4px}#how p,#how li{color:var(--fg);font-size:15px;margin:6px 0}
-#how ol{padding-left:22px}#how .flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;margin:8px 0}
-#how .flow span{background:var(--bg);border:1px solid #8884;border-radius:8px;padding:5px 9px}#how .flow i{color:var(--mut);font-style:normal}
-#stale{padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:14px;background:#d9770622;border:1px solid #d97706}
-#fc h2{font-size:18px;margin:14px 0 2px}#fc h3{font-size:14px;margin:12px 0 2px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut)}
-#fc p{color:var(--fg);font-size:15px;margin:5px 0}#fc .iss{color:var(--mut);font-size:13px}
-#wx h2{font-size:18px;margin:16px 0 2px}#wx .iss{color:var(--mut);font-size:13px}#wx .big{font-size:28px;font-weight:700;margin:4px 0}
-#wx p{color:var(--fg);font-size:15px;margin:5px 0}#wx pre{background:var(--bg);border-radius:8px;padding:8px;overflow:auto;font-size:13px}
-#wx .al{padding:10px 12px;border-radius:8px;font-size:15px;font-weight:600}#wx .al.ok{background:#2ea04322;border:1px solid #2ea043}
-#wx .al.bad{background:#da363322;border:1px solid #da3633}#wx #cbar{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
-#ins h2{font-size:18px;margin:16px 0 2px}#ins p{color:var(--fg);font-size:15px;margin:5px 0}#ins .iss{color:var(--mut);font-size:13px}
-#ins .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}#ins .m{background:var(--bg);border-radius:8px;padding:8px}
-#ins .m b{font-size:24px;display:block}#ins table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}#ins td,#ins th{padding:3px 6px 3px 0;text-align:right}
-#ins td:first-child,#ins th:first-child{text-align:left}#ins th{color:var(--mut);font-weight:600}
-#ins .br{display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0}#ins .br span:first-child{width:56px;color:var(--mut)}#ins .br span:last-child{width:44px;text-align:right}
-#ins .br i{flex:1;background:var(--bg);border-radius:4px;height:10px;display:block}#ins .br u{display:block;height:10px;border-radius:4px;background:var(--acc)}
-#hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px}#hd h1{margin:0}
-#th{font-size:12px;padding:3px 11px;min-height:0;border-radius:99px;color:var(--mut)}
-#v,#gv{width:100%;max-width:100%;min-width:0;box-sizing:border-box;text-overflow:ellipsis}
-#gif{font-size:12px;padding:3px 11px;min-height:0;line-height:1.5;border-radius:99px;color:var(--mut)}#th.on{background:var(--acc);color:#fff;border-color:var(--acc)}
-#tabs{overflow-x:auto}#tabs button{white-space:nowrap}
-</style></head><body><main><div id="hd"><h1>GOES-19 East satellite</h1><span><button id="un" title="Switch between US and metric units"></button> <button id="th">How it works</button></span></div>
-<p>Live images from a home-built receiver. Updated every few minutes; showing the last 24 hours.<span id="lu"></span></p>
-<div id="stale" style="display:none"></div>
-<div id="tabs"><button id="tv" class="on">Views</button><button id="ti">Insights</button><button id="tw">Weather</button><button id="tg">Gallery</button><button id="tf">Forecast</button></div>
-<div class="card" id="views"><select id="v">%OPTS%</select>
-<img id="im" alt="GOES-19 view"><div id="bar"><button id="play">Play</button>
-<a class="b" id="gif" download>GIF</a><input type="range" id="s" min="0" max="0" value="0"><span id="t"></span></div>
-<p id="m" style="margin-top:8px"></p></div>
-<div class="card" id="gal" style="display:none"><select id="gv"><option value="">All views</option>%OPTS%</select>
-<div id="grid"></div><p id="gm"></p><button id="more" style="display:none">Load more</button></div>
-<div class="card" id="fc" style="display:none"><p id="fm">Loading…</p><div id="ft"></div></div>
-<div class="card" id="wx" style="display:none"><p id="wxm">Loading…</p><div id="wxt"></div>
-<h2>Radar and weather maps</h2><div id="cbar"><select id="cs"></select><button id="cp">Pause</button></div>
-<img id="ci" alt="NWS weather map" style="display:none"><input type="range" id="csl" min="0" max="0" value="0" style="width:100%;margin-top:8px;display:none">
-<p id="cm"></p></div>
-<div class="card" id="ins" style="display:none"><p id="insm">Loading…</p><div id="inst"></div></div>
+<link rel="icon" href="%BASE%icon.png"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1220"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef2f8"><title>GOES-19 Satellite</title><style>
+:root{color-scheme:dark;--bg:#0b1220;--card:#121b2c;--raise:#1a2538;--line:#26334a;--fg:#e8edf6;--mut:#97a5bc;--acc:#6ab0ff;--on:#06182e;--good:#45d68f;--warn:#ffb84d;--bad:#ff7f7f;--s1:#338ced;--bar:60px;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#eef2f8;--card:#fff;--raise:#f1f5fb;--line:#d7dfeb;--fg:#111a2b;--mut:#566178;--acc:#1463c2;--on:#fff;--good:#0b7a48;--warn:#935600;--bad:#c42b2b;--s1:#257de0}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,select,input{font:inherit}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:var(--st) 16px 0}
+#hd{display:flex;align-items:center;gap:8px;height:56px;max-width:1148px;margin:0 auto}
+h1{display:flex;align-items:center;gap:9px;font-size:18px;letter-spacing:-.01em;white-space:nowrap;margin:0 auto 0 0}h1 img{width:28px;height:28px;border-radius:7px}
+#un,#th{background:var(--raise);border:1px solid var(--line);color:var(--fg);border-radius:99px;padding:5px 12px;font-size:13px;white-space:nowrap;cursor:pointer}
+#th.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 18%,transparent)}
+main{max-width:1180px;margin:0 auto;padding:16px 16px calc(var(--bar) + var(--sb) + 24px)}
+#tabs{position:fixed;z-index:6;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:0 4px var(--sb)}
+#tabs button{flex:1 1 0;min-width:0;height:var(--bar);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:var(--mut);font-size:12px;padding:0;cursor:pointer}
+#tabs .on{color:var(--acc);font-weight:600}
+@media(min-width:900px){main{padding-bottom:48px}#tabs{position:static;border:0;background:none;padding:0;gap:4px;margin:0 12px 0 20px}h1{margin-right:0}#un{margin-left:auto}
+#tabs button{flex:none;flex-direction:row;gap:8px;height:38px;padding:0 13px;font-size:15px;border-radius:9px}#tabs button:hover{color:var(--fg)}#tabs .on{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--fg)}#tabs .on svg{color:var(--acc)}}
+p{color:var(--mut);margin:0 0 12px;font-size:14px;text-wrap:pretty}p:empty{display:none}.iss{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;min-width:0}.card>:last-child{margin-bottom:0}
+.card h2{font-size:16px;line-height:1.35;margin:0 0 8px;letter-spacing:-.005em}
+select,button.b,a.b{min-height:44px;padding:9px 16px;border-radius:9px;border:1px solid var(--line);background:var(--raise);color:var(--fg);font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+select{appearance:none;font-weight:400;font-size:16px;padding:9px 34px 9px 12px;max-width:100%;text-overflow:ellipsis;background-repeat:no-repeat;background-position:right 12px center;background-size:12px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%238796ae' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E")}
+#v,#gv{width:100%;margin-bottom:14px}@media(min-width:600px){#v,#gv{width:auto;min-width:320px}}
+button.pri{background:var(--acc);color:var(--on);border-color:transparent}button:disabled{opacity:.5}
+input[type=range]{accent-color:var(--acc);flex:1 1 160px;min-width:0;min-height:32px;margin:0;cursor:pointer}
+.stage{padding:0;overflow:hidden}.stage .in{padding:12px 16px 16px}#im{width:100%;display:block;background:#000;cursor:zoom-in;max-height:calc(100vh - 300px);object-fit:contain}
+#bar,#cbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#t{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}#m{margin:8px 0 0}
+#ci{width:100%;display:block;border-radius:9px;margin:12px 0 8px;background:#fff}#csl{width:100%}#cm{margin:6px 0 0}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:14px}@media(min-width:900px){#grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
+#grid div{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:9px;overflow:hidden;font-size:13px;line-height:1.4}#grid div:hover{border-color:var(--acc)}
+#grid img{width:100%;display:block;aspect-ratio:1;object-fit:cover;background:#000}#grid span{display:block;padding:8px 10px;color:var(--mut)}#grid b{color:var(--fg)}
+#lb{position:fixed;inset:0;background:#050910f2;z-index:9;overflow:auto;text-align:center;padding:calc(var(--st) + 12px) 12px 12px}
+#lb img{max-width:100%;max-height:82vh;border-radius:6px;cursor:zoom-in}#lb img.zoom{max-width:none;max-height:none;width:250vw;cursor:zoom-out}#lb div{position:sticky;left:0;top:0;margin-bottom:12px;display:flex;gap:10px;justify-content:center}
+#stale{padding:12px 16px;border-radius:14px;margin-bottom:14px;font-size:15px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 12%,var(--card))}
+.al{--c:var(--good);display:flex;gap:12px;padding:13px 16px;border-radius:14px;margin-bottom:14px;color:var(--c);font-weight:650;font-size:17px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 12%,var(--card))}.al svg{margin-top:2px}.al.bad{--c:var(--warn)}.al.war{--c:var(--bad)}
+.al ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 22px;color:var(--fg);font-size:15px;font-weight:400}
+.hero{padding:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr)}.hero .ht{padding:20px}.hero h2{color:var(--mut);margin:0}.now{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px;margin:2px 0 14px}
+.now b{font-size:68px;line-height:1.05;font-weight:300;letter-spacing:-.04em}.now span{font-size:21px;font-weight:600}.now span::first-letter{text-transform:uppercase}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin:0 0 14px}dt{font-size:13px;color:var(--mut)}dd{margin:0;font-size:17px;font-weight:600}
+.hero button{position:relative;border:0;padding:0;background:#000;cursor:pointer;min-height:200px;aspect-ratio:16/9}.hero button img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:left center}
+.hero button span{position:absolute;right:10px;bottom:10px;padding:5px 11px;border-radius:99px;background:#0b1220d9;color:#fff;font-size:13px}
+@media(min-width:760px){.hero:has(button){grid-template-columns:minmax(260px,2fr) 3fr}.hero button{aspect-ratio:auto;min-height:310px}}
+.cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 14px;align-items:start}@media(min-width:1000px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.p{padding:8px 0;border-top:1px solid var(--line);font-size:15px;text-wrap:pretty}.p b{display:block}.p.hl{color:var(--warn);font-weight:600}.iss+.p{margin-top:8px}
+pre{background:var(--raise);border-radius:9px;padding:12px;overflow:auto;font-size:12.5px;margin:8px 0 0}
+#fc .card,#how{max-width:calc(72ch + 34px)}#fc h3{font-size:15px;margin:16px 0 2px}#fc .card p{color:var(--fg);font-size:15px;margin:5px 0}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}.m{background:var(--raise);border-radius:9px;padding:13px 14px}.m b{font-size:25px;line-height:1.25;letter-spacing:-.02em;display:block}
+#ins .card>img{width:100%;display:block;border-radius:9px;background:#000;margin-bottom:8px}#ins .big{color:var(--fg);font-size:16px}
+.tw{overflow-x:auto;margin-bottom:8px}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:7px 10px 7px 0;text-align:right}td:first-child,th:first-child{text-align:left}th{color:var(--mut);font-size:13px}tr+tr td{border-top:1px solid var(--line)}
+.br{display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0}.br span:first-child{width:56px;color:var(--mut)}.br span:last-child{width:44px;text-align:right}.br i{flex:1;background:var(--raise);border-radius:4px;height:10px}.br u{display:block;height:10px;border-radius:4px;background:var(--s1)}
+#how h2{font-size:18px;margin:22px 0 4px}#how h2:first-child{margin-top:0}#how p,#how li{color:var(--fg);font-size:15px;margin:6px 0}#how ol,#how ul{padding-left:22px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;margin:12px 0}.flow span{background:var(--raise);border:1px solid var(--line);border-radius:9px;padding:5px 10px}.flow i{color:var(--mut);font-style:normal}
+@media(max-width:430px){header{padding-inline:12px}h1{font-size:16px;gap:7px}#un,#th{padding:5px 10px;font-size:12px}}
+@media(max-width:600px){#bar input{order:-2;flex:1 1 55%}#t{order:-1}#bar .b{flex:1}}
+</style></head><body><header><div id="hd"><h1><img src="%BASE%icon.png" alt="">GOES-19</h1><nav id="tabs" aria-label="Sections"><button id="tv" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span>Views</span></button><button id="tw"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 2v1M2 8h1M3.8 3.8l.7.7M12.2 3.8l-.7.7"/><path d="M9 20h8a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.2 13.6 3.3 3.3 0 0 0 9 20z"/></svg><span>Weather</span></button><button id="tf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg><span>Forecast</span></button><button id="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span>Insights</span></button><button id="tg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg><span>Gallery</span></button></nav><button id="un" title="Switch between US and metric units"></button><button id="th">How it works</button></div></header>
+<main><div id="stale" style="display:none"></div>
+<div id="views"><p>Live images from a home-built satellite receiver, updated every few minutes. Showing the last 24 hours.<span id="lu"></span></p>
+<select id="v" aria-label="View">%OPTS%</select>
+<div class="card stage"><img id="im" alt="GOES-19 view"><div class="in"><div id="bar"><button class="b pri" id="play">Play</button>
+<a class="b" id="gif" download>Save GIF</a><input type="range" id="s" aria-label="Frame" min="0" max="0" value="0"><span id="t"></span></div>
+<p id="m"></p></div></div></div>
+<div id="gal" style="display:none"><select id="gv" aria-label="View"><option value="">All views</option>%OPTS%</select>
+<div id="grid"></div><p id="gm"></p><button class="b" id="more" style="display:none">Load more</button></div>
+<div id="fc" style="display:none"><p id="fm">Loading…</p><div id="ft"></div></div>
+<div id="wx" style="display:none"><div id="wxt"></div><p id="wxm">Loading…</p>
+<div class="card"><h2>Radar and weather maps</h2><div id="cbar"><select id="cs" aria-label="Map"></select><button class="b" id="cp">Pause</button></div>
+<img id="ci" alt="NWS weather map" style="display:none"><input type="range" id="csl" aria-label="Frame" min="0" max="0" value="0" style="display:none">
+<p id="cm"></p></div></div>
+<div id="ins" style="display:none"><p id="insm">Loading…</p><div id="inst"></div></div>
 <div class="card" id="how" style="display:none">%HOW%</div>
-<div id="lb" style="display:none"><img id="lbi"><div><a class="b" id="lbs">Save</a> <button id="lbc">Close</button></div></div></main><script>
-const V=%VJSON%;
+<div id="lb" style="display:none"><div><a class="b pri" id="lbs">Save</a><button class="b" id="lbc">Close</button></div><img id="lbi" alt="Full-size picture"></div></main><script>
+const V=%VJSON%,ALERT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.1"/></svg>',OK='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>';
 const $=q=>document.querySelector(q),B='%BASE%';let F=[],T=null;
 function show(i){const f=F[i];if(!f)return;$('#s').value=i;$('#im').src=B+'img/'+$('#v').value+'/'+f[1];
 const d=new Date(f[0]*1000);$('#t').textContent=d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
@@ -345,13 +361,16 @@ const r=await fetch(B+'api/'+v);F=(await r.json()).frames;$('#s').max=Math.max(F
 $('#m').textContent=F.length?F.length+' frames. Tap the picture to open it full size.':'No images for this view yet.';
 $('#im').style.display=F.length?'':'none';if(F.length)show(F.length-1)}
 $('#v').onchange=load;$('#s').oninput=e=>{stop();show(+e.target.value)};
-$('#im').onclick=()=>window.open($('#im').src);
+const big=u=>{$('#lbi').className='';$('#lbi').src=u;$('#lbs').href=u+'?dl=1';$('#lb').style.display='';$('#lb').scrollTo(0,0)};
+$('#im').onclick=()=>big($('#im').src);$('#lbi').onclick=()=>$('#lbi').classList.toggle('zoom');
 $('#play').onclick=async()=>{if(T)return stop();if(F.length<2)return;$('#play').disabled=true;
 await Promise.all(F.map(f=>new Promise(r=>{const i=new Image();i.onload=i.onerror=r;i.src=B+'img/'+$('#v').value+'/'+f[1]})));
 $('#play').disabled=false;$('#play').textContent='Pause';let i=+$('#s').value>=F.length-1?0:+$('#s').value;show(i);
 T=setInterval(()=>{i=(i+1)%F.length;show(i)},300)};
+let curTab=0;
 const fmt=t=>{const d=new Date(t*1000);return d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
-function tab(n){curTab=n;const ids=['views','gal','how','fc','wx','ins'],btn=['tv','tg','th','tf','tw','ti'];
+const cards=h=>h.split('<h2>').slice(1).map(x=>'<section class="card"><h2>'+x+'</section>').join('');
+function tab(n){if(n!=curTab)scrollTo(0,0);curTab=n;const ids=['views','gal','how','fc','wx','ins'],btn=['tv','tg','th','tf','tw','ti'];
 ids.forEach((id,i)=>{$('#'+id).style.display=i==n?'':'none';$('#'+btn[i]).className=i==n?'on':''});
 if(n)stop();if(n!=4)stopC();if(n==3)forecast();if(n==1&&!$('#grid').children.length)gal(true);if(n==4)weather();if(n==5)insights()}
 $('#tv').onclick=()=>tab(0);$('#tg').onclick=()=>tab(1);$('#th').onclick=()=>tab(2);$('#tf').onclick=()=>tab(3);$('#tw').onclick=()=>tab(4);$('#ti').onclick=()=>tab(5);
@@ -361,14 +380,13 @@ t:(f,d)=>f==null?f:m?+((f-32)*5/9).toFixed(d==null?0:d):f,dt:f=>f==null?f:m?+(f*
 txt(s){if(!m||!s)return s;return String(s).replace(/(-?\\d+)\\s*°\\s*F\\b/g,(_,a)=>F(+a)+'°C').replace(/\\b(\\d+) to (\\d+) mph/g,(_,a,b)=>r(a*1.609344)+' to '+r(b*1.609344)+' km/h')
 .replace(/\\b(\\d+) mph/g,(_,a)=>r(a*1.609344)+' km/h').replace(/\\b(\\d+) kt\\b/g,(_,a)=>r(a*1.852)+' km/h').replace(/(dew point )(-?\\d+)°/g,(_,a,b)=>a+F(+b)+'°')
 .replace(/\\b(?:(to|into) |in |near |around )(?:the )?(?:(lower|mid|upper) )?(\\d)0s\\b/gi,(_,t,w,d)=>(t?t+' ':'')+'around '+F(+d*10+({lower:2,mid:5,upper:8}[(w||'').toLowerCase()]??5))+'°C').replace(/\\b(high|low|highs|lows)( near| around| of)? (-?\\d+)\\b(?!\\s*°)/gi,(_,a,b,c)=>a+(b||'')+' '+F(+c)+'°C').replace(/\\b(\\d+) to (\\d+) inch(?:es)?\\b/g,(_,a,b)=>(a*2.54).toFixed(0)+' to '+(b*2.54).toFixed(0)+' cm').replace(/\\b(\\d+(?:\\.\\d+)?) inch(?:es)?\\b/g,(_,a)=>(a*2.54).toFixed(0)+' cm').replace(/\\b(\\d+) ft\\b/g,(_,a)=>(a*0.3048).toFixed(1)+' m').replace(/(\\d+(?:\\.\\d+)?) inHg/g,(_,a)=>(a*33.8639).toFixed(1)+' hPa')}}})();
-let curTab=0;
 function unitBtn(){$('#un').textContent=U.m?'°C · km/h':'°F · mph'}unitBtn();
 $('#un').onclick=()=>{U.set(!U.m);unitBtn();fdone=idone=wdone=0;tab(curTab)};
 let fdone=0;
 async function forecast(){if(fdone&&Date.now()-fdone<120000)return;fdone=Date.now();
 const r=await(await fetch(B+'api/forecast')).json();const h=r.offices.map(o=>'<h2>'+esc(o.office)+'</h2><div class="iss">'+esc(o.issued)+(o.age_h>12?' &middot; '+Math.round(o.age_h)+' h old':'')+'</div>'+
 o.sections.map(s=>'<h3>'+esc(s.head)+'</h3>'+s.paras.map(p=>'<p>'+esc(U.txt(p))+'</p>').join('')).join('')).join('');
-$('#ft').innerHTML=h;$('#fm').textContent=r.offices.length?'The National Weather Service area forecast discussions, as received by the satellite broadcast. Written by forecasters for a technical audience.':'No forecast discussions have arrived yet.'}
+$('#ft').innerHTML=cards(h);$('#fm').textContent=r.offices.length?'The National Weather Service area forecast discussions, as received by the satellite broadcast. Written by forecasters for a technical audience.':'No forecast discussions have arrived yet.'}
 let idone=0;
 async function insights(){if(idone&&Date.now()-idone<120000)return;idone=Date.now();
 let r;try{r=await(await fetch(B+'api/insights')).json()}catch(e){$('#insm').textContent='Not available right now.';return}
@@ -376,13 +394,13 @@ if(!r.updated){$('#insm').textContent='Nothing to show yet.';return}
 const ago=t=>{const m=Math.round((Date.now()-Date.parse(t))/60000);return m<90?m+' min ago':Math.round(m/60)+' h ago'};
 const tile=(l,v,s)=>'<div class="m"><span class="iss">'+esc(l)+'</span><b>'+esc(v)+'</b><span class="iss">'+esc(s||'')+'</span></div>';
 const bars=a=>a.map(x=>'<div class="br"><span>'+esc(x[0])+'</span><i><u style="width:'+Math.max(1,Math.min(100,x[1]))+'%"></u></i><span>'+esc(x[1])+'%</span></div>').join('');
-const tbl=(hd,rows)=>'<table><tr>'+hd.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr>'+rows.map(q=>'<tr>'+q.map(c=>'<td>'+(c==null?'&ndash;':esc(c))+'</td>').join('')+'</tr>').join('')+'</table>';
+const tbl=(hd,rows)=>'<div class="tw"><table><tr>'+hd.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr>'+rows.map(q=>'<tr>'+q.map(c=>'<td>'+(c==null?'&ndash;':esc(c))+'</td>').join('')+'</tr>').join('')+'</table></div>';
 const pic=async v=>{try{const f=(await(await fetch(B+'api/'+v)).json()).frames;return f.length?'<img src="'+B+'img/'+v+'/'+f[f.length-1][1]+'" alt="">':''}catch(e){return ''}};
 const [p1,p2]=await Promise.all([pic('sst_stratford'),pic('rad_stratford')]);
 const s=r.sst||{},d=r.radar||{},c=r.clouds||{},f=r.forecast||{};let h='';
 h+='<h2>Water temperature, from the satellite</h2>';
 const soundNote=(s.latest&&s.latest.t&&(Date.now()-Date.parse(s.latest.t))>5400000)?' · last clear reading '+new Date(s.latest.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
-if(s.latest)h+='<div class="g">'+tile('Long Island Sound',U.t(s.latest.sound_f,1).toFixed(U.m?1:0)+U.tu(),s.sound_24h?'last 24 h: '+U.t(s.sound_24h.min,1).toFixed(U.m?1:0)+'–'+U.t(s.sound_24h.max,1).toFixed(U.m?1:0)+U.tu():'')+soundNote+
+if(s.latest)h+='<div class="g">'+tile('Long Island Sound',U.t(s.latest.sound_f,1).toFixed(U.m?1:0)+U.tu(),s.sound_24h?'last 24 h: '+U.t(s.sound_24h.min,1).toFixed(U.m?1:0)+'–'+U.t(s.sound_24h.max,1).toFixed(U.m?1:0)+U.tu()+soundNote:soundNote)+
  Object.entries(s.latest.points||{}).map(([k,v])=>tile(k,U.t(v,1).toFixed(U.m?1:0)+U.tu())).join('')+'</div>';
 h+=p1+'<p class="iss">Estimated from two infrared channels where the sky is clear; gray is cloud. Pixels along the coast mix land and water, so open water is the most reliable. '+
  (s.pairs?'Checked against '+s.pairs+' National Weather Service water readings at the Jersey shore: average error '+(s.mean_error_f>0?'+':'')+U.dt(s.mean_error_f)+U.tu()+'. ':'')+'Expect about ±'+(U.m?'1.7°C':'3°F')+'.</p>';
@@ -395,24 +413,32 @@ if(c.scans){h+='<div class="g">'+tile('Now',c.latest.cloud+'%',ago(c.latest.t))+
  '<div class="iss">By day</div>'+bars(c.days.slice(-14).map(x=>[x.date.slice(5),x.cloud]))+'<div class="iss" style="margin-top:8px">By hour of day (Eastern)</div>'+bars(c.by_hour.map(x=>[x.hour+':00',x.cloud]))}
 else h+='<p class="iss">Still collecting.</p>';
 h+='<h2>How good is the forecast?</h2>';
-if(f.buckets&&f.buckets.length){if(f.headline)h+='<p>Temperature forecasts for the next 24 hours have been off by <b>'+U.dt(f.headline.temp_mae_f)+U.tu()+'</b> on average ('+f.headline.n+' checks this week).</p>';
+if(f.buckets&&f.buckets.length){if(f.headline)h+='<p class="big">Temperature forecasts for the next 24 hours have been off by <b>'+U.dt(f.headline.temp_mae_f)+U.tu()+'</b> on average ('+f.headline.n+' checks this week).</p>';
  h+=tbl(['Looking ahead','Checks','Temp error '+U.tu(),'Wind error '+U.su()],f.buckets.map(b=>[b.label,b.n,U.dt(b.temp_mae),U.w(b.wind_mae)]))+
  '<p class="iss">Each point forecast from the National Weather Service is saved when issued and compared with the Bridgeport airport report for the time it was meant for.</p>'}
 else h+='<p class="iss">Still collecting.</p>';
-$('#inst').innerHTML=h;$('#insm').textContent='Worked out from this station’s own data. Updated '+ago(r.updated)+'.'}
+$('#inst').innerHTML=cards(h);$('#insm').textContent='Worked out from this station’s own data. Updated '+ago(r.updated)+'.'}
 let wdone=0,CH=[],CT=null,cinit=false;
-function wblock(title,note,rows){return '<h2>'+esc(title)+'</h2>'+(note?'<div class="iss">'+esc(note)+'</div>':'')+rows.map(r=>'<p>'+(r[1]===undefined?esc(r[0]):'<b>'+esc(r[0])+'</b> '+esc(r[1]))+'</p>').join('')}
+function wblock(title,note,rows){return '<h2>'+esc(title)+'</h2>'+(note?'<div class="iss">'+esc(note)+'</div>':'')+rows.map(r=>(r[1]===undefined?'<div class="p hl">'+esc(r[0]):'<div class="p"><b>'+esc(r[0])+'</b> '+esc(r[1]))+'</div>').join('')}
 async function weather(){if(wdone&&Date.now()-wdone<120000){return}wdone=Date.now();
 let r;try{r=await(await fetch(B+'api/weather')).json()}catch(e){$('#wxm').textContent='Weather data is not available right now.';return}
 if(r.error){$('#wxm').textContent='Weather data is not available right now.';return}
-const al=r.alerts||[];let h='<div class="al '+(al.length?'bad':'ok')+'">'+(al.length?al.length+' alert'+(al.length>1?'s':'')+' for Stratford: '+al.map(a=>esc(a.name)+(a.ends?' until '+fmt(a.ends):'')).join(' &middot; '):'No alerts in force for Fairfield County or the western Sound')+'</div>';
-const n=r.now;if(n)h+='<h2>'+esc(r.place)+'</h2><div class="big">'+(n.temp_f!=null?U.t(n.temp_f)+'&deg;'+U.tu().slice(1)+' ':'')+esc(n.wx.length?n.wx[0]:(n.sky.length?n.sky[n.sky.length-1].cover:''))+'</div><div class="iss">Bridgeport airport, '+fmt(n.t)+' &middot; '+esc(U.txt(n.summary))+(n.pressure_inhg?' &middot; '+(U.m?(n.pressure_inhg*33.8639).toFixed(1)+' hPa':n.pressure_inhg.toFixed(2)+' inHg'):'')+'</div>';
-if(r.forecast)h+=wblock(r.forecast.name+' forecast',r.forecast.issued,r.forecast.periods.slice(0,6).map(x=>x.map(U.txt)));
+const al=r.alerts||[];const top='<div class="al'+(al.length?(al.some(a=>a.level==='W')?' war':' bad'):'')+'">'+(al.length?ALERT:OK)+'<div>'+(al.length?al.length+' alert'+(al.length>1?'s':'')+' for Stratford<ul>'+al.map(a=>'<li><b>'+esc(a.name)+'</b>'+(a.ends?' until '+fmt(a.ends):'')+'</li>').join('')+'</ul>':'No alerts for Fairfield County or the western Sound')+'</div></div>';
+const n=r.now;let hero='',h='';if(n){const fact=(k,v)=>'<div><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>',kt=v=>Math.round(v*(U.m?1.852:1.150779)),
+pt=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+let pic='';try{const f=(await(await fetch(B+'api/northeast')).json()).frames;if(f.length){const l=f[f.length-1];pic='<button id="hp" aria-label="Open the Northeast satellite view"><img alt="" src="'+B+'img/northeast/'+l[1]+'"><span>Satellite, '+fmt(l[0])+'</span></button>'}}catch(e){}
+hero='<div class="card hero"><div class="ht"><h2>'+esc(r.place)+'</h2><div class="now">'+(n.temp_f!=null?'<b>'+U.t(n.temp_f)+'&deg;</b>':'')+'<span>'+esc(n.wx.length?n.wx[0]:(n.sky.length?n.sky[n.sky.length-1].cover:''))+'</span></div><dl>'+
+(n.wind_kt!=null?fact('Wind',n.wind_kt===0?'Calm':(typeof n.wind_dir==='number'?pt[Math.round(n.wind_dir/22.5)%16]+' ':'')+kt(n.wind_kt)+' '+U.su()+(n.gust_kt?', gusts '+kt(n.gust_kt):'')):'')+
+(n.dew_f!=null?fact('Dew point',U.t(n.dew_f)+U.tu()):'')+(n.pressure_inhg?fact('Pressure',U.m?(n.pressure_inhg*33.8639).toFixed(1)+' hPa':n.pressure_inhg.toFixed(2)+' inHg'):'')+
+(n.vis_mi!=null?fact('Visibility',U.m?Math.round(n.vis_mi*1.609344)+' km':n.vis_mi+' mi'):'')+'</dl><div class="iss">Bridgeport airport, '+fmt(n.t)+'</div></div>'+pic+'</div>'}
+let left='';
+if(r.forecast)left+=wblock(r.forecast.name+' forecast',r.forecast.issued,r.forecast.periods.slice(0,6).map(x=>x.map(U.txt)));
 if(r.marine)h+=wblock('Long Island Sound (west of New Haven)',r.marine.issued,(r.marine.headlines||[]).map(x=>[U.txt(x)]).concat(r.marine.periods.slice(0,5).map(x=>x.map(U.txt))));
 if(r.taf)h+='<h2>Airport forecast (TAF) for Bridgeport</h2><div class="iss">'+fmt(r.taf.t)+'</div><pre>'+esc(r.taf.text)+'</pre>';
 const sp=r.space;if(sp&&(sp.alert||sp.sunspot!=null)){const rows=[];if(sp.alert)rows.push([sp.alert.text+',',fmt(sp.alert.t)+(sp.alert.aurora?'. '+sp.alert.aurora:'')]);
 if(sp.sunspot!=null)rows.push(['Sunspot number',sp.sunspot+' · 10.7 cm flux '+sp.flux]);h+=wblock('Space weather','Aurora is only likely in Connecticut at a K-index of 7 or more.',rows)}
-$('#wxt').innerHTML=h;$('#wxm').textContent='Current conditions and forecasts from the National Weather Service, as received over the satellite.';
+$('#wxt').innerHTML=top+hero+'<div class="cols"><div>'+cards(left)+'</div><div>'+cards(h)+'</div></div>';
+if($('#hp'))$('#hp').onclick=()=>{$('#v').value='northeast';load();tab(0)};$('#wxm').textContent='Current conditions and forecasts from the National Weather Service, as received over the satellite.';
 if(!cinit){cinit=true;try{const c=await(await fetch(B+'api/charts')).json();
 $('#cs').innerHTML=c.groups.map(g=>'<optgroup label="'+esc(g.group)+'">'+g.items.map(i=>'<option value="'+esc(i.code)+'">'+esc(i.label)+'</option>').join('')+'</optgroup>').join('');
 const rad=[...$('#cs').options].find(o=>o.value=='RADNTHES');if(rad)$('#cs').value='RADNTHES';chart()}catch(e){}}}
@@ -436,7 +462,7 @@ async function gal(reset){if(reset){go=0;$('#grid').innerHTML=''}
 const r=await(await fetch(B+'api/gallery?view='+$('#gv').value+'&offset='+go)).json();
 for(const [t,v,n] of r.items){const d=document.createElement('div');
 d.innerHTML='<img loading="lazy" src="'+B+'thumb/'+v+'/'+n+'"><span><b>'+fmt(t)+'</b><br>'+V[v]+'</span>';
-d.onclick=()=>{$('#lbi').src=B+'img/'+v+'/'+n;$('#lbs').href=B+'img/'+v+'/'+n+'?dl=1';$('#lb').style.display=''};$('#grid').appendChild(d)}
+d.onclick=()=>big(B+'img/'+v+'/'+n);$('#grid').appendChild(d)}
 go+=r.items.length;$('#more').style.display=go<r.total?'':'none';
 $('#gm').textContent=r.total?'':'No images yet.'}
 $('#gv').onchange=()=>gal(true);$('#more').onclick=()=>gal(false);$('#lbc').onclick=()=>{$('#lb').style.display='none';$('#lbi').src=''};
@@ -485,7 +511,7 @@ class Handler(BaseHTTPRequestHandler):
             rest, base = m.group(2), f"/s/{m.group(1)}/"
             if rest == "manifest.webmanifest":
                 man = {"name": "GOES-19 Satellite", "short_name": "GOES", "start_url": base, "scope": base,
-                       "display": "standalone", "background_color": "#0e1828", "theme_color": "#0e1828",
+                       "display": "standalone", "background_color": "#0b1220", "theme_color": "#0b1220",
                        "icons": [{"src": base + "icon.png", "sizes": "512x512", "type": "image/png"}]}
                 return self.reply(200, json.dumps(man).encode(), "application/manifest+json")
             if rest == "icon.png" and _icon and _icon.exists():
