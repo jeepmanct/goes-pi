@@ -306,26 +306,26 @@ def _row_tokens(lines, label, n, hdr):
     for ln in lines:
         if ln.startswith(label):
             got = _slots_by_header(" " * len(label) + ln[len(label):], hdr, n)
+            for i, tok in list(got.items()):
+                if re.fullmatch(r"\d{4}", tok):              # "49 46" that lost its space on the way: two hours, not 4946
+                    got[i] = tok[2:]
+                    if i:
+                        got.setdefault(i - 1, tok[:2])
             return [got.get(i, "") for i in range(n)] if got else None
     return None
 
 
-def _slots(line, label, n, first=13, width=3):
-    """{slot: token} for sparse fixed-width rows (PoP, QPF, Snow), where slot = column index."""
-    out = {}
-    for m in re.finditer(r"\S+", line[len(label):]):
-        pos = len(label) + m.start()
-        i = (pos - first) // width
-        if 0 <= i < n:
-            out[i] = m.group(0)
-    return out
-
-
 def _slots_by_header(line, hdr, n):
-    """{slot: token} for a sparse row, matching each token's right edge to the hour columns in hdr."""
+    """{slot: token} for a sparse row, matching each token's right edge to the hour columns in hdr. One column of slack:
+    a character lost in reception moves the rest of that line (or of hdr) one to the left."""
     off = hdr.index("hrly")
-    ends = [off + m.end() for m in re.finditer(r"\d\d", hdr[off:])][-n:]
-    return {ends.index(m.end()): m.group(0) for m in re.finditer(r"\S+", line) if m.end() in ends}
+    ends = [off + m.end() for m in re.finditer(r"\d\d", hdr[off:])][:n]
+    out = {}
+    for slack in (0, 1, -1):
+        for m in re.finditer(r"\S+", line):
+            if m.end() + slack in ends:
+                out.setdefault(ends.index(m.end() + slack), m.group(0))
+    return out
 
 
 def point_forecast(zone=None, rows=None, keep_past=False):
@@ -348,7 +348,7 @@ def point_forecast(zone=None, rows=None, keep_past=False):
             idx = next((i for i, ln in enumerate(lines) if ln.startswith("EDT " + sect) or ln.startswith("EST " + sect)), None)
             if idx is None:
                 continue
-            hours = [int(h) for h in lines[idx].split()[2:]]
+            hours = [int(h) for h in re.findall(r"\d\d", lines[idx].split("hrly", 1)[1])]      # pairs, not words: "1720" is two hours that lost their space
             n = len(hours)
             date_line = lines[idx - 1]
             md = re.findall(r"(\d{1,2})/(\d{1,2})(?:/(\d{2}))?", date_line)
@@ -369,7 +369,7 @@ def point_forecast(zone=None, rows=None, keep_past=False):
             pwd = {} if wd else _slots_by_header(pw_line, lines[idx], n)
             sky = _row_tokens(block, "Clouds", n, hours_line) or _row_tokens(block, "Avg clouds", n, hours_line)
             pop_line = next((ln for ln in block if ln.startswith("PoP 12hr")), "")
-            pops = _slots(pop_line, "PoP 12hr", n)
+            pops = _slots_by_header(" " * 8 + pop_line[8:], hours_line, n)
             for i in range(n):
                 try:
                     tv = int(temp[i]) if temp else None
